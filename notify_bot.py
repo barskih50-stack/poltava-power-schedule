@@ -12,7 +12,6 @@ ADMIN_ID = "203088487"
 STATE_FILE = "last_5_1_hash.txt"
 
 def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
-    """Перетворює список інтервалів ['00:00 - 02:00', ...] у масив з 48 слотів."""
     half_hours = [0] * 48
     clean_intervals = []
 
@@ -95,12 +94,10 @@ def main():
 
     queue_name = data.get("queue", "5.1")
     updated_at = data.get("updated_at", "")
-    # Беремо лише дату без часу для заголовка картинки (наприклад, "15.12.2026")
     date_str = updated_at.split(" ")[0] if updated_at else datetime.now().strftime("%d.%m.%Y")
     outages = data.get("outages", [])
 
     half_hours, text_intervals = outages_to_half_hours(outages)
-    # Рахуємо хеш лише по самих годинах відключень (щоб не спамити при зміні лише часу оновлення updated_at)
     current_hash = hashlib.md5(f"{half_hours}".encode("utf-8")).hexdigest()
 
     old_hash = ""
