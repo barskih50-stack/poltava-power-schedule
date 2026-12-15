@@ -11,7 +11,7 @@ today_path = "/poltavska-oblast/cherha-5-1"
 tomorrow_path = "/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
 
 DASHBOARD_FILE = "dashboard.json"
-BOT_SCHEDULE_FILE = "schedule.json"
+SCHEDULE_FILE = "schedule.json"
 
 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
@@ -81,9 +81,9 @@ def main():
     tomorrow_str = (kyiv_now + timedelta(days=1)).strftime("%d.%m.%Y")
     updated_at = kyiv_now.strftime("%d.%m.%Y %H:%M")
 
-    prev_bot = load_json_safe(BOT_SCHEDULE_FILE)
-    prev_today = prev_bot.get("today") if isinstance(prev_bot.get("today"), dict) else {}
-    prev_tomorrow = prev_bot.get("tomorrow") if isinstance(prev_bot.get("tomorrow"), dict) else {}
+    prev = load_json_safe(SCHEDULE_FILE)
+    prev_today = prev.get("today") if isinstance(prev.get("today"), dict) else {}
+    prev_tomorrow = prev.get("tomorrow") if isinstance(prev.get("tomorrow"), dict) else {}
 
     today_block = {
         "queue": "5.1",
@@ -130,40 +130,40 @@ def main():
     except Exception as e:
         status = f"error: {str(e)}"
 
-    # Для дашборду: беремо tomorrow тільки коли його дата вже настала (00:00+ цього дня), інакше — today
+    # Активний графік для поточної доби (00:00+): перемикаємо на tomorrow лише коли настала його дата
     if tomorrow_block and tomorrow_block.get("schedule_date") == today_str:
-        dashboard_payload = {
-            **tomorrow_block,
-            "status": status,
-        }
+        current_day_schedule = tomorrow_block
     else:
-        dashboard_payload = {
-            **today_block,
-            "status": status,
-        }
+        current_day_schedule = today_block
 
-    # Для Telegram-бота: пріоритет — свіжий графік на завтра одразу при появі
-    bot_active = tomorrow_block if tomorrow_block else today_block
-    bot_payload = {
+    # У корені schedule.json тримаємо саме current_day_schedule (щоб не підтягувався завчасно),
+    # а дані на завтра кладемо в окремі поля для бота.
+    schedule_payload = {
         "queue": "5.1",
-        "source_type": bot_active["source_type"],
-        "schedule_date": bot_active["schedule_date"],
+        "source_type": current_day_schedule["source_type"],
+        "schedule_date": current_day_schedule["schedule_date"],
         "updated_at": updated_at,
-        "outages": bot_active["outages"],
+        "outages": current_day_schedule["outages"],
         "today": today_block,
         "tomorrow": tomorrow_block,
+        "bot_schedule": tomorrow_block if tomorrow_block else current_day_schedule,
         "status": status,
     }
+
+    dashboard_payload = {
+        **current_day_schedule,
+        "status": status,
+    }
+
+    with open(SCHEDULE_FILE, "w", encoding="utf-8") as f:
+        json.dump(schedule_payload, f, ensure_ascii=False, indent=2)
 
     with open(DASHBOARD_FILE, "w", encoding="utf-8") as f:
         json.dump(dashboard_payload, f, ensure_ascii=False, indent=2)
 
-    with open(BOT_SCHEDULE_FILE, "w", encoding="utf-8") as f:
-        json.dump(bot_payload, f, ensure_ascii=False, indent=2)
-
     print(
-        f"Готово! Дашборд ({dashboard_payload['schedule_date']}): {len(dashboard_payload['outages'])} слотів | "
-        f"Бот ({bot_payload['schedule_date']}, {bot_payload['source_type']}): {len(bot_payload['outages'])} слотів"
+        f"Готово! Поточний день ({current_day_schedule['schedule_date']}): {len(current_day_schedule['outages'])} слотів | "
+        f"Завтра для бота: {tomorrow_block['schedule_date'] if tomorrow_block else 'немає'}"
     )
 
 
