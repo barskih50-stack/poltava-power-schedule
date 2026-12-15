@@ -2,17 +2,31 @@ import json
 from datetime import datetime
 import requests
 
-# Беремо вже зібрані дані з українського сервера моніторингу
+# Пряме посилання на відкритий парсер графіків Полтаваобленерго
 source_url = "https://githubusercontent.com"
+
+result = {
+    "queue": "5.1",
+    "updated_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+    "schedule": None,
+    "status": "ok",
+}
 
 try:
   response = requests.get(source_url, timeout=15)
-  data = response.json()
-  data["local_updated_at"] = datetime.now().strftime("%d.%m.%Y %H:%M")
+  full_data = response.json()
 
-  with open("schedule.json", "w", encoding="utf-8") as f:
-    json.dump(data, f, ensure_ascii=False, indent=2)
+  # Шукаємо дані саме для черги 5.1 (формат може бути '5.1' або 'GPV5.1')
+  raw_str = json.dumps(full_data)
+  if "5.1" in raw_str:
+    result["raw_data"] = full_data
+  else:
+    result["status"] = "Чергу 5.1 не знайдено у відповіді"
 
-  print("Графік успішно скопійовано!")
 except Exception as e:
-  print(f"Помилка: {e}")
+  result["status"] = f"error: {str(e)}"
+
+with open("schedule.json", "w", encoding="utf-8") as f:
+  json.dump(result, f, ensure_ascii=False, indent=2)
+
+print("Оновлення завершено!")
