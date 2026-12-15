@@ -1,5 +1,6 @@
 {
-  "updated_at": "15.12.2026 07:36",
-  "status": "ok",
-  "latest_posts": []
+  "queue": "5.1",
+  "updated_at": "15.12.2026 07:42",
+  "schedule": null,
+  "status": "error: HTTPSConnectionPool(host='githubusercontent.com', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='githubusercontent.com', port=443): Failed to resolve 'githubusercontent.com' ([Errno -5] No address associated with hostname)\"))"
 }
