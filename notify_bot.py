@@ -231,4 +231,42 @@ def main():
             )
             caption = (
                 f"📅 <b>Виявлено графік на завтра ({display_date}) • Черга {queue_name}</b>\n"
-                f"🔌 Години без світ
+                f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+            )
+            if send_telegram_photo(queue_name, caption, image_buf):
+                write_hash(TOMORROW_STATE_FILE, tomorrow_hash)
+                write_hash(STATE_FILE, tomorrow_hash)
+                print("Графік на завтра надіслано в Telegram!")
+            return
+
+    # 2. Загальна перевірка на зміну графіка (без напису "Графік на сьогодні" на картці)
+    current_hash = hashlib.md5(
+        f"{day_label}:{display_date}:{half_hours}".encode("utf-8")
+    ).hexdigest()
+    old_hash = read_hash(STATE_FILE)
+
+    if current_hash == old_hash:
+        print("Графік відключень не змінився. Відправка не потрібна.")
+        return
+
+    title_line = display_date
+    if day_label == "сьогодні":
+        caption_top = f"📅 <b>Графік ({display_date}) • Черга {queue_name}</b>"
+    elif day_label == "оновлений":
+        caption_top = f"🔄 <b>Оновлений графік ({display_date}) • Черга {queue_name}</b>"
+    else:
+        caption_top = f"📅 <b>Графік на {display_date} • Черга {queue_name}</b>"
+
+    image_buf = create_schedule_card(queue_name, title_line, half_hours)
+    caption = (
+        f"{caption_top}\n"
+        f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+    )
+
+    if send_telegram_photo(queue_name, caption, image_buf):
+        write_hash(STATE_FILE, current_hash)
+        print("Графік успішно надіслано в Telegram!")
+
+
+if __name__ == "__main__":
+    main()
