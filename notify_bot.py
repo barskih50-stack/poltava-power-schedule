@@ -12,6 +12,8 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 ADMIN_ID = "203088487"
 STATE_FILE = "last_5_1_hash.txt"
 TOMORROW_STATE_FILE = "last_tomorrow_hash.txt"
+TOMORROW_BOT_FILE = "tomorrow_bot.json"
+SCHEDULE_FILE = "schedule.json"
 
 
 def get_kyiv_now() -> datetime:
@@ -29,7 +31,7 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
         text = str(item).strip()
         clean_intervals.append(text)
         matches = re.findall(
-            r"(\d{1,2}):(\d{2})\s*(?:[-–—]|до)\s*(\d{1,2}):(\d{2})", text
+            r"(\d{1,2}):(\d{2})\s*[–—\-]\s*(\d{1,2}):(\d{2})", text
         )
         for start_h, start_m, end_h, end_m in matches:
             s_min = int(start_h) * 60 + int(start_m)
@@ -37,7 +39,7 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
             if e_min == 0 and s_min > 0:
                 e_min = 24 * 60
             for i in range(
-                max(0, min(s_min, 1440)) // 30, max(0, min(e_min, 1440)) // 30
+                max(0, min(s_min, 1440) // 30), max(0, min(e_min, 1440) // 30)
             ):
                 half_hours[i] = 1
 
@@ -83,7 +85,7 @@ def create_schedule_card(
         font_sub = ImageFont.truetype(font_path_reg, 17 * scale)
         font_pill = ImageFont.truetype(font_path_bold, 17 * scale)
         font_legend = ImageFont.truetype(font_path_reg, 17 * scale)
-    except IOError:
+    except OSError:
         font_queue = font_date = font_sub = font_pill = font_legend = (
             ImageFont.load_default()
         )
@@ -91,9 +93,9 @@ def create_schedule_card(
     off_hours = half_hours.count(1) * 0.5
 
     # Верхній рядок: черга + велика дата (без "на завтра")
-    queue_label = f"Черга {queue_name} •"
+    queue_label = f"Черга {queue_name} ·"
     queue_y = 24 * scale
-    date_y = 16 * scale
+    date_y = 18 * scale
     draw.text(
         (30 * scale, queue_y),
         queue_label,
@@ -111,7 +113,7 @@ def create_schedule_card(
 
     draw.text(
         (30 * scale, 68 * scale),
-        f"Без світла за добу: ~{off_hours:g} год.",
+        f"Відключень за добу: ~{off_hours:g} год.",
         fill=(100, 100, 100),
         font=font_sub,
     )
@@ -152,7 +154,7 @@ def create_schedule_card(
                 [(mid_x, y0), (mid_x, y1)], fill=(255, 255, 255), width=2 * scale
             )
 
-        time_label = f"{hour:02d}:00 - {hour+1:02d}:00"
+        time_label = f"{hour:02d}:00 - {(hour+1):02d}:00"
         bbox = draw.textbbox((0, 0), time_label, font=font_pill)
         draw.text(
             (
@@ -178,7 +180,7 @@ def create_schedule_card(
             fill=(40, 40, 40),
             font=font_legend,
         )
-        cur_x += 165 * scale
+        cur_x += 185 * scale
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -198,9 +200,7 @@ def write_hash(path: str, value: str) -> None:
         f.write(value)
 
 
-def send_telegram_photo(
-    queue_name: str, caption: str, image_buf: io.BytesIO
-) -> bool:
+def send_telegram_photo(queue_name: str, caption: str, image_buf: io.BytesIO) -> bool:
     api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
     resp = requests.post(
         api_url,
@@ -214,13 +214,36 @@ def send_telegram_photo(
     return False
 
 
+def load_schedule_payload() -> tuple[dict, bool]:
+    if os.path.exists(TOMORROW_BOT_FILE):
+        try:
+            with open(TOMORROW_BOT_FILE, "r", encoding="utf-8") as f:
+                tmr_data = json.load(f)
+            if isinstance(tmr_data, dict) and (
+                tmr_data.get("outages") or tmr_data.get("schedule_date")
+            ):
+                return tmr_data, True
+        except Exception:
+            pass
+
+    if os.path.exists(SCHEDULE_FILE):
+        with open(SCHEDULE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data, False
+
+    return {}, False
+
+
 def main():
-    if not BOT_TOKEN or not os.path.exists("schedule.json"):
-        print("Немає токена або файлу schedule.json")
+    if not BOT_TOKEN:
+        print("Немає токена BOT_TOKEN")
         return
 
-    with open("schedule.json", "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data, force_tomorrow = load_schedule_payload()
+    if not data:
+        print(f"Немає даних у {TOMORROW_BOT_FILE} або {SCHEDULE_FILE}")
+        return
 
     queue_name = data.get("queue", "5.1")
     schedule_date = data.get("schedule_date")
@@ -228,13 +251,20 @@ def main():
     outages = data.get("outages", [])
 
     kyiv_now = get_kyiv_now()
-    day_label, display_date, is_tomorrow = resolve_day_label(
+    day_label, display_date, resolved_tomorrow = resolve_day_label(
         schedule_date, updated_at, kyiv_now
     )
+    is_tomorrow = force_tomorrow or resolved_tomorrow
+    if is_tomorrow and day_label != "на завтра":
+        day_label = "на завтра"
+        if not display_date:
+            display_date = schedule_date or (kyiv_now + timedelta(days=1)).strftime(
+                "%d.%m.%Y"
+            )
 
     half_hours, text_intervals = outages_to_half_hours(outages)
 
-    # 1. Окрема перевірка та відправка при виявленні / зміні графіка на завтра
+    # 1. Окрема перевірка та відправка при появі / зміні графіка на завтра
     if is_tomorrow:
         tomorrow_hash = hashlib.md5(
             f"tomorrow:{display_date}:{half_hours}".encode("utf-8")
@@ -244,14 +274,14 @@ def main():
         if tomorrow_hash != old_tomorrow_hash:
             image_buf = create_schedule_card(queue_name, display_date, half_hours)
             caption = (
-                f"📅 <b>Виявлено графік на завтра ({display_date}) • Черга {queue_name}</b>\n"
-                f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+                f"<b>Виявлено графік на завтра ({display_date}) · Черга {queue_name}</b>\n"
+                f"Годин без світла: <b>{text_intervals or 'відключень немає'}</b>"
             )
             if send_telegram_photo(queue_name, caption, image_buf):
                 write_hash(TOMORROW_STATE_FILE, tomorrow_hash)
                 write_hash(STATE_FILE, tomorrow_hash)
                 print("Графік на завтра надіслано в Telegram!")
-            return
+        return
 
     # 2. Загальна перевірка на зміну графіка
     current_hash = hashlib.md5(
@@ -264,16 +294,16 @@ def main():
         return
 
     if day_label == "сьогодні":
-        caption_top = f"📅 <b>Графік ({display_date}) • Черга {queue_name}</b>"
+        caption_top = f"<b>Графік на сьогодні ({display_date}) · Черга {queue_name}</b>"
     elif day_label == "оновлений":
-        caption_top = f"🔄 <b>Оновлений графік ({display_date}) • Черга {queue_name}</b>"
+        caption_top = f"<b>Оновлений графік ({display_date}) · Черга {queue_name}</b>"
     else:
-        caption_top = f"📅 <b>Графік на {display_date} • Черга {queue_name}</b>"
+        caption_top = f"<b>Графік на {display_date} · Черга {queue_name}</b>"
 
     image_buf = create_schedule_card(queue_name, display_date, half_hours)
     caption = (
         f"{caption_top}\n"
-        f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+        f"Годин без світла: <b>{text_intervals or 'відключень немає'}</b>"
     )
 
     if send_telegram_photo(queue_name, caption, image_buf):
