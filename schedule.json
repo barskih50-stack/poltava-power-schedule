@@ -1,19 +1,19 @@
 {
   "queue": "5.1",
-  "source_type": "tomorrow",
-  "schedule_date": "16.12.2026",
-  "updated_at": "15.12.2026 22:45",
+  "source_type": "today",
+  "schedule_date": "15.12.2026",
+  "updated_at": "15.12.2026 22:49",
   "outages": [
-    "02:00 – 03:00",
-    "08:00 – 11:30",
-    "14:00 – 17:30",
-    "20:00 – 23:00"
+    "00:00 – 02:00",
+    "07:00 – 10:30",
+    "13:00 – 16:30",
+    "19:00 – 22:00"
   ],
   "today": {
     "queue": "5.1",
     "source_type": "today",
     "schedule_date": "15.12.2026",
-    "updated_at": "15.12.2026 22:45",
+    "updated_at": "15.12.2026 22:49",
     "outages": [
       "00:00 – 02:00",
       "07:00 – 10:30",
@@ -25,7 +25,19 @@
     "queue": "5.1",
     "source_type": "tomorrow",
     "schedule_date": "16.12.2026",
-    "updated_at": "15.12.2026 22:45",
+    "updated_at": "15.12.2026 22:49",
+    "outages": [
+      "02:00 – 03:00",
+      "08:00 – 11:30",
+      "14:00 – 17:30",
+      "20:00 – 23:00"
+    ]
+  },
+  "bot_schedule": {
+    "queue": "5.1",
+    "source_type": "tomorrow",
+    "schedule_date": "16.12.2026",
+    "updated_at": "15.12.2026 22:49",
     "outages": [
       "02:00 – 03:00",
       "08:00 – 11:30",
