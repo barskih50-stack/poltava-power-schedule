@@ -1,6 +1,15 @@
 {
   "queue": "5.1",
-  "updated_at": "15.12.2026 09:06",
-  "raw_rows": [],
+  "updated_at": "15.12.2026 09:08",
+  "raw_rows": [
+    "[bz-schedule-slot bz-schedule-slot--off bz-schedule-slot--past] 00:00 – 02:00",
+    "[bz-schedule-slot bz-schedule-slot--on bz-schedule-slot--past] 02:00 – 07:00",
+    "[bz-schedule-slot bz-schedule-slot--off bz-schedule-slot--past] 07:00 – 10:30",
+    "[bz-schedule-slot bz-schedule-slot--on bz-schedule-slot--current] 10:30 – 13:00",
+    "[bz-schedule-slot bz-schedule-slot--off] 13:00 – 16:30",
+    "[bz-schedule-slot bz-schedule-slot--on] 16:30 – 19:00",
+    "[bz-schedule-slot bz-schedule-slot--off] 19:00 – 22:00",
+    "[bz-schedule-slot bz-schedule-slot--on] 22:00 – 24:00"
+  ],
   "status": "ok"
 }
