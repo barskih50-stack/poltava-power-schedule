@@ -3,7 +3,7 @@ from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
 
-url = "https://t.me"
+url = "https://t.me/+48PYX0M1dJI1OWJi"
 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 schedule_data = {
