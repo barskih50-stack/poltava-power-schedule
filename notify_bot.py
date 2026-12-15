@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 ADMIN_ID = "203088487"
 STATE_FILE = "last_5_1_hash.txt"
+TOMORROW_STATE_FILE = "last_tomorrow_hash.txt"
 
 
 def get_kyiv_now() -> datetime:
@@ -45,33 +46,30 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
 
 def resolve_day_label(
     schedule_date: str | None, updated_at: str, kyiv_now: datetime
-) -> tuple[str, str]:
+) -> tuple[str, str, bool]:
     """
-    Повертає (day_label, display_date):
-    - якщо schedule_date == завтра -> ("на завтра", schedule_date)
-    - якщо schedule_date == сьогодні -> ("сьогодні", schedule_date)
-    - якщо schedule_date є, але інша дата -> (schedule_date, schedule_date)
-    - якщо дати немає -> ("оновлений", дата з updated_at або сьогодні)
+    Повертає (day_label, display_date, is_tomorrow).
     """
     today_str = kyiv_now.strftime("%d.%m.%Y")
     tomorrow_str = (kyiv_now + timedelta(days=1)).strftime("%d.%m.%Y")
 
     clean_date = (schedule_date or "").strip()
     if clean_date == tomorrow_str:
-        return "на завтра", clean_date
+        return "на завтра", clean_date, True
     if clean_date == today_str:
-        return "сьогодні", clean_date
+        return "сьогодні", clean_date, False
     if re.fullmatch(r"\d{2}\.\d{2}\.\d{4}", clean_date):
-        return clean_date, clean_date
+        return clean_date, clean_date, False
 
     fallback_date = updated_at.split(" ")[0].strip() if updated_at else today_str
-    return "оновлений", fallback_date or today_str
+    return "оновлений", fallback_date or today_str, False
 
 
 def create_schedule_card(
     queue_name: str, header_info: str, half_hours: list[int]
 ) -> io.BytesIO:
-    scale = 2
+    # Якість у 2 рази вища за попередню (scale=4 -> 2160x3040)
+    scale = 4
     width, height = 540 * scale, 760 * scale
     img = Image.new("RGB", (width, height), color=(248, 249, 250))
     draw = ImageDraw.Draw(img)
@@ -166,9 +164,37 @@ def create_schedule_card(
         cur_x += 165 * scale
 
     buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    img.save(buf, format="PNG")
     buf.seek(0)
     return buf
+
+
+def read_hash(path: str) -> str:
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    return ""
+
+
+def write_hash(path: str, value: str) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(value)
+
+
+def send_telegram_photo(
+    queue_name: str, caption: str, image_buf: io.BytesIO
+) -> bool:
+    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+    resp = requests.post(
+        api_url,
+        data={"chat_id": ADMIN_ID, "caption": caption, "parse_mode": "HTML"},
+        files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")},
+        timeout=30,
+    )
+    if resp.status_code == 200:
+        return True
+    print(f"Помилка Telegram API: {resp.status_code} {resp.text}")
+    return False
 
 
 def main():
@@ -185,32 +211,49 @@ def main():
     outages = data.get("outages", [])
 
     kyiv_now = get_kyiv_now()
-    day_label, display_date = resolve_day_label(schedule_date, updated_at, kyiv_now)
+    day_label, display_date, is_tomorrow = resolve_day_label(
+        schedule_date, updated_at, kyiv_now
+    )
 
     half_hours, text_intervals = outages_to_half_hours(outages)
-    hash_payload = f"{day_label}:{display_date}:{half_hours}"
-    current_hash = hashlib.md5(hash_payload.encode("utf-8")).hexdigest()
 
-    old_hash = ""
-    if os.path.exists(STATE_FILE):
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            old_hash = f.read().strip()
+    # 1. Окрема перевірка та відправка при виявленні / зміні графіка на завтра
+    if is_tomorrow:
+        tomorrow_hash = hashlib.md5(
+            f"tomorrow:{display_date}:{half_hours}".encode("utf-8")
+        ).hexdigest()
+        old_tomorrow_hash = read_hash(TOMORROW_STATE_FILE)
+
+        if tomorrow_hash != old_tomorrow_hash:
+            image_buf = create_schedule_card(
+                queue_name, f"на завтра • {display_date}", half_hours
+            )
+            caption = (
+                f"📅 <b>Виявлено графік на завтра ({display_date}) • Черга {queue_name}</b>\n"
+                f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+            )
+            if send_telegram_photo(queue_name, caption, image_buf):
+                write_hash(TOMORROW_STATE_FILE, tomorrow_hash)
+                write_hash(STATE_FILE, tomorrow_hash)
+                print("Графік на завтра надіслано в Telegram!")
+            return
+
+    # 2. Загальна перевірка на зміну графіка (без напису "Графік на сьогодні" на картці)
+    current_hash = hashlib.md5(
+        f"{day_label}:{display_date}:{half_hours}".encode("utf-8")
+    ).hexdigest()
+    old_hash = read_hash(STATE_FILE)
 
     if current_hash == old_hash:
         print("Графік відключень не змінився. Відправка не потрібна.")
         return
 
-    if day_label == "на завтра":
-        title_line = f"на завтра • {display_date}"
-        caption_top = f"📅 <b>Графік на завтра ({display_date}) • Черга {queue_name}</b>"
-    elif day_label == "сьогодні":
-        title_line = display_date
-        caption_top = f"📅 <b>Графік на сьогодні ({display_date}) • Черга {queue_name}</b>"
+    title_line = display_date
+    if day_label == "сьогодні":
+        caption_top = f"📅 <b>Графік ({display_date}) • Черга {queue_name}</b>"
     elif day_label == "оновлений":
-        title_line = display_date
         caption_top = f"🔄 <b>Оновлений графік ({display_date}) • Черга {queue_name}</b>"
     else:
-        title_line = display_date
         caption_top = f"📅 <b>Графік на {display_date} • Черга {queue_name}</b>"
 
     image_buf = create_schedule_card(queue_name, title_line, half_hours)
@@ -219,20 +262,9 @@ def main():
         f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
     )
 
-    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-    resp = requests.post(
-        api_url,
-        data={"chat_id": ADMIN_ID, "caption": caption, "parse_mode": "HTML"},
-        files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")},
-        timeout=30,
-    )
-
-    if resp.status_code == 200:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            f.write(current_hash)
+    if send_telegram_photo(queue_name, caption, image_buf):
+        write_hash(STATE_FILE, current_hash)
         print("Графік успішно надіслано в Telegram!")
-    else:
-        print(f"Помилка Telegram API: {resp.status_code} {resp.text}")
 
 
 if __name__ == "__main__":
