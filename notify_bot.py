@@ -115,8 +115,9 @@ def main():
         f"🕒 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
     )
 
+    api_url = "https://telegram.org" + f"/bot{BOT_TOKEN}/sendPhoto"
     resp = requests.post(
-        f"https://telegram.org{BOT_TOKEN}/sendPhoto",
+        api_url,
         data={"chat_id": ADMIN_ID, "caption": caption, "parse_mode": "HTML"},
         files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")}
     )
