@@ -43,12 +43,14 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
     return half_hours, ", ".join(clean_intervals)
 
 
-def resolve_day_label(schedule_date: str | None, updated_at: str, kyiv_now: datetime) -> tuple[str, str]:
+def resolve_day_label(
+    schedule_date: str | None, updated_at: str, kyiv_now: datetime
+) -> tuple[str, str]:
     """
     Повертає (day_label, display_date):
-    - якщо schedule_date == сьогодні -> ("на сьогодні", schedule_date)
     - якщо schedule_date == завтра -> ("на завтра", schedule_date)
-    - якщо schedule_date є, але інша дата -> ("на " + schedule_date, schedule_date)
+    - якщо schedule_date == сьогодні -> ("сьогодні", schedule_date)
+    - якщо schedule_date є, але інша дата -> (schedule_date, schedule_date)
     - якщо дати немає -> ("оновлений", дата з updated_at або сьогодні)
     """
     today_str = kyiv_now.strftime("%d.%m.%Y")
@@ -58,9 +60,9 @@ def resolve_day_label(schedule_date: str | None, updated_at: str, kyiv_now: date
     if clean_date == tomorrow_str:
         return "на завтра", clean_date
     if clean_date == today_str:
-        return "на сьогодні", clean_date
+        return "сьогодні", clean_date
     if re.fullmatch(r"\d{2}\.\d{2}\.\d{4}", clean_date):
-        return f"на {clean_date}", clean_date
+        return clean_date, clean_date
 
     fallback_date = updated_at.split(" ")[0].strip() if updated_at else today_str
     return "оновлений", fallback_date or today_str
@@ -198,12 +200,18 @@ def main():
         print("Графік відключень не змінився. Відправка не потрібна.")
         return
 
-    if day_label == "оновлений":
-        title_line = f"Оновлений графік ({display_date})"
+    if day_label == "на завтра":
+        title_line = f"на завтра • {display_date}"
+        caption_top = f"📅 <b>Графік на завтра ({display_date}) • Черга {queue_name}</b>"
+    elif day_label == "сьогодні":
+        title_line = display_date
+        caption_top = f"📅 <b>Графік на сьогодні ({display_date}) • Черга {queue_name}</b>"
+    elif day_label == "оновлений":
+        title_line = display_date
         caption_top = f"🔄 <b>Оновлений графік ({display_date}) • Черга {queue_name}</b>"
     else:
-        title_line = f"Графік {day_label} ({display_date})"
-        caption_top = f"📅 <b>Графік {day_label} ({display_date}) • Черга {queue_name}</b>"
+        title_line = display_date
+        caption_top = f"📅 <b>Графік на {display_date} • Черга {queue_name}</b>"
 
     image_buf = create_schedule_card(queue_name, title_line, half_hours)
     caption = (
