@@ -158,4 +158,14 @@ def main():
     with open(DASHBOARD_FILE, "w", encoding="utf-8") as f:
         json.dump(dashboard_payload, f, ensure_ascii=False, indent=2)
 
-    with open(BOT_SCHEDULE_FILE, "w
+    with open(BOT_SCHEDULE_FILE, "w", encoding="utf-8") as f:
+        json.dump(bot_payload, f, ensure_ascii=False, indent=2)
+
+    print(
+        f"Готово! Дашборд ({dashboard_payload['schedule_date']}): {len(dashboard_payload['outages'])} слотів | "
+        f"Бот ({bot_payload['schedule_date']}, {bot_payload['source_type']}): {len(bot_payload['outages'])} слотів"
+    )
+
+
+if __name__ == "__main__":
+    main()
