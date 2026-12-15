@@ -4,7 +4,11 @@ from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
 
-url = "https://bezsvitla.com.ua"
+# Повне посилання на сторінку черги 5.1 у Полтавській області
+domain = "https://bezsvitla.com.ua"
+path = "/poltavska-oblast/cherha-5-1"
+url = domain + path
+
 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 result = {
@@ -18,7 +22,6 @@ try:
   response = requests.get(url, headers=headers, timeout=15)
   soup = BeautifulSoup(response.text, "html.parser")
 
-  # Знаходимо всі текстові згадки годин і дивимося на блок, у якому вони лежать
   for text_node in soup.find_all(
       string=re.compile(r"\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}")
   ):
