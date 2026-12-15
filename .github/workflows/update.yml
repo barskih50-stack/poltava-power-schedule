@@ -2,7 +2,7 @@ name: Update Power Schedule
 
 on:
   schedule:
-    - cron: '*/20 * * * *'
+    - cron: '*/20 * * * *' # Runs every 20 minutes
   workflow_dispatch:
 
 permissions:
@@ -21,15 +21,20 @@ jobs:
           python-version: '3.10'
 
       - name: Встановлення бібліотек
-        run: pip install requests beautifulsoup4
+        run: pip install requests beautifulsoup4 pillow
 
       - name: Запуск парсера
         run: python scraper.py
+
+      - name: Відправка графіка 5.1 у Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: python notify_bot.py
 
       - name: Збереження schedule.json
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add schedule.json
+          git add schedule.json last_5_1_hash.txt
           git commit -m "Оновлення графіка" || exit 0
           git push
