@@ -9,37 +9,26 @@ from PIL import Image, ImageDraw, ImageFont
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 ADMIN_ID = "203088487"
-HOUSE_QUEUE = "5.1"
 STATE_FILE = "last_5_1_hash.txt"
 
-
-def intervals_to_half_hours(data_item) -> tuple[list[int], str]:
-    if isinstance(data_item, list) and len(data_item) == 48:
-        half_hours = [1 if x == 1 else 0 for x in data_item]
-        ranges = []
-        start = None
-        for i, val in enumerate(half_hours + [0]):
-            if val == 1 and start is None:
-                start = i
-            elif val == 0 and start is not None:
-                h1, m1 = divmod(start * 30, 60)
-                h2, m2 = divmod(i * 30, 60)
-                ranges.append(f"{h1:02d}:{m1:02d}-{h2:02d}:{m2:02d}")
-                start = None
-        return half_hours, ", ".join(ranges)
-
-    text = str(data_item)
+def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
+    """Перетворює список інтервалів ['00:00 - 02:00', ...] у масив з 48 слотів."""
     half_hours = [0] * 48
-    matches = re.findall(r'(\d{1,2}):(\d{2})\s*(?:[-–—]|до)\s*(\d{1,2}):(\d{2})', text)
-    for start_h, start_m, end_h, end_m in matches:
-        s_min = int(start_h) * 60 + int(start_m)
-        e_min = int(end_h) * 60 + int(end_m)
-        if e_min == 0 and s_min > 0:
-            e_min = 24 * 60
-        for i in range(max(0, min(s_min, 1440)) // 30, max(0, min(e_min, 1440)) // 30):
-            half_hours[i] = 1
-    return half_hours, text
+    clean_intervals = []
 
+    for item in outages_list:
+        text = str(item).strip()
+        clean_intervals.append(text)
+        matches = re.findall(r'(\d{1,2}):(\d{2})\s*(?:[-–—]|до)\s*(\d{1,2}):(\d{2})', text)
+        for start_h, start_m, end_h, end_m in matches:
+            s_min = int(start_h) * 60 + int(start_m)
+            e_min = int(end_h) * 60 + int(end_m)
+            if e_min == 0 and s_min > 0:
+                e_min = 24 * 60
+            for i in range(max(0, min(s_min, 1440)) // 30, max(0, min(e_min, 1440)) // 30):
+                half_hours[i] = 1
+
+    return half_hours, ", ".join(clean_intervals)
 
 def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) -> io.BytesIO:
     width, height = 540, 750
@@ -96,7 +85,6 @@ def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) 
     buf.seek(0)
     return buf
 
-
 def main():
     if not BOT_TOKEN or not os.path.exists("schedule.json"):
         print("Немає токена або файлу schedule.json")
@@ -105,16 +93,15 @@ def main():
     with open("schedule.json", "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    date_str = data.get("date", datetime.now().strftime("%d.%m.%Y"))
-    queues = data.get("queues", data)
-    queue_data = queues.get(HOUSE_QUEUE)
+    queue_name = data.get("queue", "5.1")
+    updated_at = data.get("updated_at", "")
+    # Беремо лише дату без часу для заголовка картинки (наприклад, "15.12.2026")
+    date_str = updated_at.split(" ")[0] if updated_at else datetime.now().strftime("%d.%m.%Y")
+    outages = data.get("outages", [])
 
-    if queue_data is None:
-        print(f"Чергу {HOUSE_QUEUE} не знайдено у schedule.json")
-        return
-
-    half_hours, text_intervals = intervals_to_half_hours(queue_data)
-    current_hash = hashlib.md5(f"{date_str}:{half_hours}".encode("utf-8")).hexdigest()
+    half_hours, text_intervals = outages_to_half_hours(outages)
+    # Рахуємо хеш лише по самих годинах відключень (щоб не спамити при зміні лише часу оновлення updated_at)
+    current_hash = hashlib.md5(f"{half_hours}".encode("utf-8")).hexdigest()
 
     old_hash = ""
     if os.path.exists(STATE_FILE):
@@ -122,19 +109,19 @@ def main():
             old_hash = f.read().strip()
 
     if current_hash == old_hash:
-        print("Графік для 5.1 не змінився. Відправка не потрібна.")
+        print("Графік відключень не змінився. Відправка не потрібна.")
         return
 
-    image_buf = create_schedule_card(HOUSE_QUEUE, date_str, half_hours)
+    image_buf = create_schedule_card(queue_name, date_str, half_hours)
     caption = (
-        f"⚡ <b>Графік відключень • Черга {HOUSE_QUEUE}</b> ({date_str})\n"
+        f"⚡ <b>Графік відключень • Черга {queue_name}</b> ({date_str})\n"
         f"🕒 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
     )
 
     resp = requests.post(
         f"https://telegram.org{BOT_TOKEN}/sendPhoto",
         data={"chat_id": ADMIN_ID, "caption": caption, "parse_mode": "HTML"},
-        files={"photo": (f"graph_{HOUSE_QUEUE}.png", image_buf, "image/png")}
+        files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")}
     )
 
     if resp.status_code == 200:
@@ -143,7 +130,6 @@ def main():
         print("Картинку успішно надіслано!")
     else:
         print(f"Помилка Telegram API: {resp.text}")
-
 
 if __name__ == "__main__":
     main()
