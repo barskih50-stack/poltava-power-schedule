@@ -10,6 +10,9 @@ domain = "https://bezsvitla.com.ua"
 today_path = "/poltavska-oblast/cherha-5-1"
 tomorrow_path = "/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
 
+DASHBOARD_FILE = "dashboard.json"
+BOT_SCHEDULE_FILE = "schedule.json"
+
 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 
@@ -60,11 +63,13 @@ def fetch_slots_and_date(url: str, fallback_date: str | None = None) -> tuple[st
     return sched_date, outages
 
 
-def load_existing_schedule(path: str = "schedule.json") -> dict:
+def load_json_safe(path: str) -> dict:
     if os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
         except Exception:
             pass
     return {}
@@ -76,30 +81,29 @@ def main():
     tomorrow_str = (kyiv_now + timedelta(days=1)).strftime("%d.%m.%Y")
     updated_at = kyiv_now.strftime("%d.%m.%Y %H:%M")
 
-    prev = load_existing_schedule()
-    prev_today = prev.get("today") if isinstance(prev.get("today"), dict) else {}
-    prev_tomorrow = prev.get("tomorrow") if isinstance(prev.get("tomorrow"), dict) else {}
+    prev_bot = load_json_safe(BOT_SCHEDULE_FILE)
+    prev_today = prev_bot.get("today") if isinstance(prev_bot.get("today"), dict) else {}
+    prev_tomorrow = prev_bot.get("tomorrow") if isinstance(prev_bot.get("tomorrow"), dict) else {}
 
     today_block = {
+        "queue": "5.1",
+        "source_type": "today",
         "schedule_date": today_str,
         "updated_at": updated_at,
         "outages": [],
     }
-    tomorrow_block = {
-        "schedule_date": None,
-        "updated_at": updated_at,
-        "outages": [],
-    }
-    has_tomorrow = False
+    tomorrow_block = None
     status = "ok"
 
     try:
         # 1. Дані на сьогодні з основної сторінки
-        cur_date, cur_outages = fetch_slots_and_date(domain + today_path, fallback_date=today_str)
+        cur_date, cur_outages = fetch_slots_and_date(
+            domain + today_path, fallback_date=today_str
+        )
         today_block["schedule_date"] = cur_date or today_str
         today_block["outages"] = cur_outages
 
-        # Якщо основна сторінка ще показує вчорашню дату, а в prev_tomorrow уже була дата на сьогодні — підхоплюємо її
+        # Якщо основна сторінка ще показує дату попереднього дня, а в prev_tomorrow уже була дата на сьогодні — підхоплюємо її
         if (
             today_block["schedule_date"] != today_str
             and prev_tomorrow.get("schedule_date") == today_str
@@ -115,35 +119,43 @@ def main():
             domain + tomorrow_path, fallback_date=tomorrow_str
         )
         if tmr_outages or tmr_date == tomorrow_str:
-            has_tomorrow = True
-            tomorrow_block["schedule_date"] = tmr_date or tomorrow_str
-            tomorrow_block["outages"] = tmr_outages
+            tomorrow_block = {
+                "queue": "5.1",
+                "source_type": "tomorrow",
+                "schedule_date": tmr_date or tomorrow_str,
+                "updated_at": updated_at,
+                "outages": tmr_outages,
+            }
 
     except Exception as e:
         status = f"error: {str(e)}"
 
-    # Для Telegram-бота пріоритет — свіжий графік на завтра (якщо він є), інакше — сьогоднішній
-    active_for_bot = tomorrow_block if has_tomorrow else today_block
+    # Для дашборду: беремо tomorrow тільки коли його дата вже настала (00:00+ цього дня), інакше — today
+    if tomorrow_block and tomorrow_block.get("schedule_date") == today_str:
+        dashboard_payload = {
+            **tomorrow_block,
+            "status": status,
+        }
+    else:
+        dashboard_payload = {
+            **today_block,
+            "status": status,
+        }
 
-    result = {
+    # Для Telegram-бота: пріоритет — свіжий графік на завтра одразу при появі
+    bot_active = tomorrow_block if tomorrow_block else today_block
+    bot_payload = {
         "queue": "5.1",
-        "source_type": "tomorrow" if has_tomorrow else "today",
-        "schedule_date": active_for_bot["schedule_date"],
+        "source_type": bot_active["source_type"],
+        "schedule_date": bot_active["schedule_date"],
         "updated_at": updated_at,
-        "outages": active_for_bot["outages"],
+        "outages": bot_active["outages"],
         "today": today_block,
-        "tomorrow": tomorrow_block if has_tomorrow else None,
+        "tomorrow": tomorrow_block,
         "status": status,
     }
 
-    with open("schedule.json", "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, indent=2)
+    with open(DASHBOARD_FILE, "w", encoding="utf-8") as f:
+        json.dump(dashboard_payload, f, ensure_ascii=False, indent=2)
 
-    print(
-        f"Готово! Сьогодні ({today_block['schedule_date']}): {len(today_block['outages'])} слотів | "
-        f"Завтра ({tomorrow_block['schedule_date']}): {len(tomorrow_block['outages'])} слотів"
-    )
-
-
-if __name__ == "__main__":
-    main()
+    with open(BOT_SCHEDULE_FILE, "w
