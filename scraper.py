@@ -12,6 +12,7 @@ tomorrow_path = "/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
 
 DASHBOARD_FILE = "dashboard.json"
 SCHEDULE_FILE = "schedule.json"
+BOT_TOMORROW_FILE = "tomorrow_bot.json"
 
 headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
@@ -83,7 +84,7 @@ def main():
 
     prev = load_json_safe(SCHEDULE_FILE)
     prev_today = prev.get("today") if isinstance(prev.get("today"), dict) else {}
-    prev_tomorrow = prev.get("tomorrow") if isinstance(prev.get("tomorrow"), dict) else {}
+    prev_bot_tmr = load_json_safe(BOT_TOMORROW_FILE)
 
     today_block = {
         "queue": "5.1",
@@ -103,14 +104,14 @@ def main():
         today_block["schedule_date"] = cur_date or today_str
         today_block["outages"] = cur_outages
 
-        # Якщо основна сторінка ще показує дату попереднього дня, а в prev_tomorrow уже була дата на сьогодні — підхоплюємо її
+        # Якщо основна сторінка ще показує дату попереднього дня, а в tomorrow_bot.json уже була дата на сьогодні — підхоплюємо її
         if (
             today_block["schedule_date"] != today_str
-            and prev_tomorrow.get("schedule_date") == today_str
-            and prev_tomorrow.get("outages")
+            and prev_bot_tmr.get("schedule_date") == today_str
+            and prev_bot_tmr.get("outages")
         ):
             today_block["schedule_date"] = today_str
-            today_block["outages"] = prev_tomorrow["outages"]
+            today_block["outages"] = prev_bot_tmr["outages"]
         elif not today_block["outages"] and prev_today.get("schedule_date") == today_str:
             today_block["outages"] = prev_today.get("outages", [])
 
@@ -130,14 +131,12 @@ def main():
     except Exception as e:
         status = f"error: {str(e)}"
 
-    # Активний графік для поточної доби (00:00+): перемикаємо на tomorrow лише коли настала його дата
-    if tomorrow_block and tomorrow_block.get("schedule_date") == today_str:
-        current_day_schedule = tomorrow_block
-    else:
-        current_day_schedule = today_block
+    # До 00:00 (поки дата завтрашнього графіка не зрівнялась із сьогоднішньою) активний графік — лише на сьогодні
+    is_tomorrow_active_now = bool(
+        tomorrow_block and tomorrow_block.get("schedule_date") == today_str
+    )
+    current_day_schedule = tomorrow_block if is_tomorrow_active_now else today_block
 
-    # У корені schedule.json тримаємо саме current_day_schedule (щоб не підтягувався завчасно),
-    # а дані на завтра кладемо в окремі поля для бота.
     schedule_payload = {
         "queue": "5.1",
         "source_type": current_day_schedule["source_type"],
@@ -145,8 +144,7 @@ def main():
         "updated_at": updated_at,
         "outages": current_day_schedule["outages"],
         "today": today_block,
-        "tomorrow": tomorrow_block,
-        "bot_schedule": tomorrow_block if tomorrow_block else current_day_schedule,
+        "tomorrow": tomorrow_block if is_tomorrow_active_now else None,
         "status": status,
     }
 
@@ -160,6 +158,14 @@ def main():
 
     with open(DASHBOARD_FILE, "w", encoding="utf-8") as f:
         json.dump(dashboard_payload, f, ensure_ascii=False, indent=2)
+
+    if tomorrow_block:
+        bot_tomorrow_payload = {
+            **tomorrow_block,
+            "status": status,
+        }
+        with open(BOT_TOMORROW_FILE, "w", encoding="utf-8") as f:
+            json.dump(bot_tomorrow_payload, f, ensure_ascii=False, indent=2)
 
     print(
         f"Готово! Поточний день ({current_day_schedule['schedule_date']}): {len(current_day_schedule['outages'])} слотів | "
