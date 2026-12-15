@@ -66,35 +66,51 @@ def resolve_day_label(
 
 
 def create_schedule_card(
-    queue_name: str, header_info: str, half_hours: list[int]
+    queue_name: str, schedule_date_text: str, half_hours: list[int]
 ) -> io.BytesIO:
-    # Якість у 2 рази вища за попередню (scale=4 -> 2160x3040)
-    scale = 4
+    # Підвищена якість зображення (scale=6 -> 3240x4560)
+    scale = 6
     width, height = 540 * scale, 760 * scale
     img = Image.new("RGB", (width, height), color=(248, 249, 250))
     draw = ImageDraw.Draw(img)
-    # Трішки темніші зелений (світло є) та червоний (немає)
     colors = {0: (84, 142, 46), 1: (188, 50, 42)}
 
     font_path_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font_path_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     try:
-        font_title = ImageFont.truetype(font_path_bold, 22 * scale)
-        font_sub = ImageFont.truetype(font_path_reg, 18 * scale)
+        font_queue = ImageFont.truetype(font_path_bold, 22 * scale)
+        font_date = ImageFont.truetype(font_path_bold, 30 * scale)
+        font_sub = ImageFont.truetype(font_path_reg, 17 * scale)
         font_pill = ImageFont.truetype(font_path_bold, 17 * scale)
         font_legend = ImageFont.truetype(font_path_reg, 17 * scale)
     except IOError:
-        font_title = font_sub = font_pill = font_legend = ImageFont.load_default()
+        font_queue = font_date = font_sub = font_pill = font_legend = (
+            ImageFont.load_default()
+        )
 
     off_hours = half_hours.count(1) * 0.5
+
+    # Верхній рядок: черга + велика дата (без "на завтра")
+    queue_label = f"Черга {queue_name} •"
+    queue_y = 24 * scale
+    date_y = 16 * scale
     draw.text(
-        (30 * scale, 25 * scale),
-        f"Черга {queue_name} • {header_info}",
+        (30 * scale, queue_y),
+        queue_label,
         fill=(25, 25, 25),
-        font=font_title,
+        font=font_queue,
     )
+    q_bbox = draw.textbbox((30 * scale, queue_y), queue_label, font=font_queue)
+    date_x = q_bbox[2] + 10 * scale
     draw.text(
-        (30 * scale, 65 * scale),
+        (date_x, date_y),
+        schedule_date_text,
+        fill=(18, 18, 18),
+        font=font_date,
+    )
+
+    draw.text(
+        (30 * scale, 68 * scale),
         f"Без світла за добу: ~{off_hours:g} год.",
         fill=(100, 100, 100),
         font=font_sub,
@@ -226,9 +242,7 @@ def main():
         old_tomorrow_hash = read_hash(TOMORROW_STATE_FILE)
 
         if tomorrow_hash != old_tomorrow_hash:
-            image_buf = create_schedule_card(
-                queue_name, f"на завтра • {display_date}", half_hours
-            )
+            image_buf = create_schedule_card(queue_name, display_date, half_hours)
             caption = (
                 f"📅 <b>Виявлено графік на завтра ({display_date}) • Черга {queue_name}</b>\n"
                 f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
@@ -239,7 +253,7 @@ def main():
                 print("Графік на завтра надіслано в Telegram!")
             return
 
-    # 2. Загальна перевірка на зміну графіка (без напису "Графік на сьогодні" на картці)
+    # 2. Загальна перевірка на зміну графіка
     current_hash = hashlib.md5(
         f"{day_label}:{display_date}:{half_hours}".encode("utf-8")
     ).hexdigest()
@@ -249,7 +263,6 @@ def main():
         print("Графік відключень не змінився. Відправка не потрібна.")
         return
 
-    title_line = display_date
     if day_label == "сьогодні":
         caption_top = f"📅 <b>Графік ({display_date}) • Черга {queue_name}</b>"
     elif day_label == "оновлений":
@@ -257,7 +270,7 @@ def main():
     else:
         caption_top = f"📅 <b>Графік на {display_date} • Черга {queue_name}</b>"
 
-    image_buf = create_schedule_card(queue_name, title_line, half_hours)
+    image_buf = create_schedule_card(queue_name, display_date, half_hours)
     caption = (
         f"{caption_top}\n"
         f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
