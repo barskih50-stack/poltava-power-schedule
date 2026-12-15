@@ -3,13 +3,22 @@ import io
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 ADMIN_ID = "203088487"
 STATE_FILE = "last_5_1_hash.txt"
+
+
+def get_kyiv_now() -> datetime:
+    try:
+        return datetime.now(ZoneInfo("Europe/Kyiv"))
+    except Exception:
+        return datetime.utcnow() + timedelta(hours=2)
+
 
 def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
     half_hours = [0] * 48
@@ -18,19 +27,48 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
     for item in outages_list:
         text = str(item).strip()
         clean_intervals.append(text)
-        matches = re.findall(r'(\d{1,2}):(\d{2})\s*(?:[-–—]|до)\s*(\d{1,2}):(\d{2})', text)
+        matches = re.findall(
+            r"(\d{1,2}):(\d{2})\s*(?:[-–—]|до)\s*(\d{1,2}):(\d{2})", text
+        )
         for start_h, start_m, end_h, end_m in matches:
             s_min = int(start_h) * 60 + int(start_m)
             e_min = int(end_h) * 60 + int(end_m)
             if e_min == 0 and s_min > 0:
                 e_min = 24 * 60
-            for i in range(max(0, min(s_min, 1440)) // 30, max(0, min(e_min, 1440)) // 30):
+            for i in range(
+                max(0, min(s_min, 1440)) // 30, max(0, min(e_min, 1440)) // 30
+            ):
                 half_hours[i] = 1
 
     return half_hours, ", ".join(clean_intervals)
 
-def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) -> io.BytesIO:
-    # Масштаб 2x (1080x1520) для максимальної чіткості на екранах смартфонів
+
+def resolve_day_label(schedule_date: str | None, updated_at: str, kyiv_now: datetime) -> tuple[str, str]:
+    """
+    Повертає (day_label, display_date):
+    - якщо schedule_date == сьогодні -> ("на сьогодні", schedule_date)
+    - якщо schedule_date == завтра -> ("на завтра", schedule_date)
+    - якщо schedule_date є, але інша дата -> ("на " + schedule_date, schedule_date)
+    - якщо дати немає -> ("оновлений", дата з updated_at або сьогодні)
+    """
+    today_str = kyiv_now.strftime("%d.%m.%Y")
+    tomorrow_str = (kyiv_now + timedelta(days=1)).strftime("%d.%m.%Y")
+
+    clean_date = (schedule_date or "").strip()
+    if clean_date == tomorrow_str:
+        return "на завтра", clean_date
+    if clean_date == today_str:
+        return "на сьогодні", clean_date
+    if re.fullmatch(r"\d{2}\.\d{2}\.\d{4}", clean_date):
+        return f"на {clean_date}", clean_date
+
+    fallback_date = updated_at.split(" ")[0].strip() if updated_at else today_str
+    return "оновлений", fallback_date or today_str
+
+
+def create_schedule_card(
+    queue_name: str, header_info: str, half_hours: list[int]
+) -> io.BytesIO:
     scale = 2
     width, height = 540 * scale, 760 * scale
     img = Image.new("RGB", (width, height), color=(248, 249, 250))
@@ -40,7 +78,7 @@ def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) 
     font_path_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font_path_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     try:
-        font_title = ImageFont.truetype(font_path_bold, 26 * scale)
+        font_title = ImageFont.truetype(font_path_bold, 22 * scale)
         font_sub = ImageFont.truetype(font_path_reg, 18 * scale)
         font_pill = ImageFont.truetype(font_path_bold, 17 * scale)
         font_legend = ImageFont.truetype(font_path_reg, 17 * scale)
@@ -48,8 +86,18 @@ def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) 
         font_title = font_sub = font_pill = font_legend = ImageFont.load_default()
 
     off_hours = half_hours.count(1) * 0.5
-    draw.text((30 * scale, 25 * scale), f"Черга {queue_name} • {date_str}", fill=(25, 25, 25), font=font_title)
-    draw.text((30 * scale, 65 * scale), f"Без світла за добу: ~{off_hours:g} год.", fill=(100, 100, 100), font=font_sub)
+    draw.text(
+        (30 * scale, 25 * scale),
+        f"Черга {queue_name} • {header_info}",
+        fill=(25, 25, 25),
+        font=font_title,
+    )
+    draw.text(
+        (30 * scale, 65 * scale),
+        f"Без світла за добу: ~{off_hours:g} год.",
+        fill=(100, 100, 100),
+        font=font_sub,
+    )
 
     col_x = [30 * scale, 280 * scale]
     start_y = 115 * scale
@@ -63,33 +111,63 @@ def create_schedule_card(queue_name: str, date_str: str, half_hours: list[int]) 
         x0, y0 = col_x[col], start_y + row * (pill_h + gap_y)
         x1, y1 = x0 + pill_w, y0 + pill_h
         mid_x = x0 + pill_w // 2
+
         st_first, st_second = half_hours[hour * 2], half_hours[hour * 2 + 1]
 
         if st_first == st_second:
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=radius, fill=colors[st_first])
+            draw.rounded_rectangle(
+                [x0, y0, x1, y1], radius=radius, fill=colors[st_first]
+            )
         else:
-            draw.rounded_rectangle([x0, y0, mid_x, y1], radius=radius, fill=colors[st_first], corners=(True, False, False, True))
-            draw.rounded_rectangle([mid_x, y0, x1, y1], radius=radius, fill=colors[st_second], corners=(False, True, True, False))
-            draw.line([(mid_x, y0), (mid_x, y1)], fill=(255, 255, 255), width=2 * scale)
+            draw.rounded_rectangle(
+                [x0, y0, mid_x, y1],
+                radius=radius,
+                fill=colors[st_first],
+                corners=(True, False, False, True),
+            )
+            draw.rounded_rectangle(
+                [mid_x, y0, x1, y1],
+                radius=radius,
+                fill=colors[st_second],
+                corners=(False, True, True, False),
+            )
+            draw.line(
+                [(mid_x, y0), (mid_x, y1)], fill=(255, 255, 255), width=2 * scale
+            )
 
         time_label = f"{hour:02d}:00 - {hour+1:02d}:00"
         bbox = draw.textbbox((0, 0), time_label, font=font_pill)
         draw.text(
-            (x0 + (pill_w - (bbox[2] - bbox[0])) // 2, y0 + (pill_h - (bbox[3] - bbox[1])) // 2 - 2 * scale),
-            time_label, fill=(255, 255, 255), font=font_pill
+            (
+                x0 + (pill_w - (bbox[2] - bbox[0])) // 2,
+                y0 + (pill_h - (bbox[3] - bbox[1])) // 2 - 2 * scale,
+            ),
+            time_label,
+            fill=(255, 255, 255),
+            font=font_pill,
         )
 
     legend_y = 695 * scale
     cur_x = 30 * scale
     for st, label in [(0, "Світло є"), (1, "Немає")]:
-        draw.rounded_rectangle([cur_x, legend_y, cur_x + 24 * scale, legend_y + 24 * scale], radius=6 * scale, fill=colors[st])
-        draw.text((cur_x + 34 * scale, legend_y + 2 * scale), label, fill=(40, 40, 40), font=font_legend)
+        draw.rounded_rectangle(
+            [cur_x, legend_y, cur_x + 24 * scale, legend_y + 24 * scale],
+            radius=6 * scale,
+            fill=colors[st],
+        )
+        draw.text(
+            (cur_x + 34 * scale, legend_y + 2 * scale),
+            label,
+            fill=(40, 40, 40),
+            font=font_legend,
+        )
         cur_x += 165 * scale
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     buf.seek(0)
     return buf
+
 
 def main():
     if not BOT_TOKEN or not os.path.exists("schedule.json"):
@@ -100,12 +178,16 @@ def main():
         data = json.load(f)
 
     queue_name = data.get("queue", "5.1")
+    schedule_date = data.get("schedule_date")
     updated_at = data.get("updated_at", "")
-    date_str = updated_at.split(" ")[0] if updated_at else datetime.now().strftime("%d.%m.%Y")
     outages = data.get("outages", [])
 
+    kyiv_now = get_kyiv_now()
+    day_label, display_date = resolve_day_label(schedule_date, updated_at, kyiv_now)
+
     half_hours, text_intervals = outages_to_half_hours(outages)
-    current_hash = hashlib.md5(f"{half_hours}".encode("utf-8")).hexdigest()
+    hash_payload = f"{day_label}:{display_date}:{half_hours}"
+    current_hash = hashlib.md5(hash_payload.encode("utf-8")).hexdigest()
 
     old_hash = ""
     if os.path.exists(STATE_FILE):
@@ -116,25 +198,34 @@ def main():
         print("Графік відключень не змінився. Відправка не потрібна.")
         return
 
-    image_buf = create_schedule_card(queue_name, date_str, half_hours)
+    if day_label == "оновлений":
+        title_line = f"Оновлений графік ({display_date})"
+        caption_top = f"🔄 <b>Оновлений графік ({display_date}) • Черга {queue_name}</b>"
+    else:
+        title_line = f"Графік {day_label} ({display_date})"
+        caption_top = f"📅 <b>Графік {day_label} ({display_date}) • Черга {queue_name}</b>"
+
+    image_buf = create_schedule_card(queue_name, title_line, half_hours)
     caption = (
-        f"⚡ <b>Графік відключень • Черга {queue_name}</b> ({date_str})\n"
-        f"🕒 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
+        f"{caption_top}\n"
+        f"🔌 Години без світла: <b>{text_intervals or 'відключень немає'}</b>"
     )
 
-    api_url = "https://" + "api." + "telegram.org" + f"/bot{BOT_TOKEN}/sendPhoto"
+    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
     resp = requests.post(
         api_url,
         data={"chat_id": ADMIN_ID, "caption": caption, "parse_mode": "HTML"},
-        files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")}
+        files={"photo": (f"graph_{queue_name}.png", image_buf, "image/png")},
+        timeout=30,
     )
 
     if resp.status_code == 200:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
             f.write(current_hash)
-        print("Картинку успішно надіслано!")
+        print("Графік успішно надіслано в Telegram!")
     else:
-        print(f"Помилка Telegram API: {resp.text}")
+        print(f"Помилка Telegram API: {resp.status_code} {resp.text}")
+
 
 if __name__ == "__main__":
     main()
