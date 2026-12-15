@@ -1,5 +1,4 @@
 import json
-import re
 from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
@@ -17,10 +16,8 @@ try:
   response = requests.get(url, headers=headers, timeout=15)
   soup = BeautifulSoup(response.text, "html.parser")
 
-  # Знаходимо всі текстові повідомлення у каналі
   messages = soup.find_all("div", class_="tgme_widget_message_text")
 
-  # Беремо останні 5 постів (від найсвіжішого до старішого)
   for msg in reversed(messages[-5:]):
     text = msg.get_text(separator="\n").strip()
     schedule_data["latest_posts"].append(text)
@@ -28,7 +25,6 @@ try:
 except Exception as e:
   schedule_data["status"] = f"error: {str(e)}"
 
-# Гарантовано зберігаємо файл у будь-якому випадку
 with open("schedule.json", "w", encoding="utf-8") as f:
   json.dump(schedule_data, f, ensure_ascii=False, indent=2)
 
