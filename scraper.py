@@ -1,22 +1,32 @@
-// Вставте ваше посилання, скопійоване на Кроці 4
-const SCHEDULE_URL = 'https://githubusercontent.com';
+import json
+from datetime import datetime
+import requests
+from bs4 import BeautifulSoup
 
-async function loadSchedule() {
-  try {
-    // ?t= змушує старий телефон не брати дані з кешу
-    const response = await fetch(SCHEDULE_URL + '?t=' + new Date().getTime());
-    const data = await response.json();
-    
-    console.log('Отримані дані:', data);
-    // Тут виводимо дані в потрібний блок на екрані, наприклад:
-    document.getElementById('schedule-block').innerText = JSON.stringify(data.queues['1.1']); 
-  } catch (err) {
-    document.getElementById('schedule-block').innerText = 'Не вдалося завантажити графік';
-  }
+today = datetime.now().strftime("%d-%m-%Y")
+
+url = "https://poe.pl.ua"
+payload = {"seldate": f'{{"date_in":"{today}"}}'}
+headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "X-Requested-With": "XMLHttpRequest",
 }
 
-// Завантажуємо одразу при відкритті сторінки
-loadSchedule();
+try:
+  response = requests.post(url, data=payload, headers=headers, timeout=15)
+  soup = BeautifulSoup(response.text, "html.parser")
 
-// Оновлюємо на екрані кожні 5 хвилин (300 000 мілісекунд)
-setInterval(loadSchedule, 300000);
+  schedule_data = {"updated_at": datetime.now().isoformat(), "queues": {}}
+
+  rows = soup.find_all("tr")
+  for row in rows:
+    cols = [c.text.strip() for c in row.find_all(["td", "th"])]
+    if cols and len(cols) > 1:
+      schedule_data["queues"][cols[0]] = cols[1:]
+
+  with open("schedule.json", "w", encoding="utf-8") as f:
+    json.dump(schedule_data, f, ensure_ascii=False, indent=2)
+
+  print("Графік успішно оновлено!")
+except Exception as e:
+  print(f"Помилка: {e}")
