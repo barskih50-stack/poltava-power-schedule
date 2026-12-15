@@ -35,7 +35,6 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add schegit add -A
-          dule.json last_5_1_hash.txt
+          git add -A
           git commit -m "Оновлення графіка" || exit 0
           git push
