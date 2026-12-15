@@ -31,10 +31,11 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: python notify_bot.py
 
-      - name: Збереження schedule.json
+      - name: Збереження даних та стану
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add -A
-          git commit -m "Оновлення графіка" || exit 0
+          git diff --cached --quiet || git commit -m "Оновлення графіка"
+          git pull --rebase --autostash origin main
           git push
