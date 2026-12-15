@@ -1,0 +1,35 @@
+name: Update Power Schedule
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Завантаження коду
+        uses: actions/checkout@v4
+
+      - name: Налаштування Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Встановлення бібліотек
+        run: pip install requests beautifulsoup4
+
+      - name: Запуск парсера
+        run: python scraper.py
+
+      - name: Збереження schedule.json
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add schedule.json
+          git commit -m "Оновлення графіка" || exit 0
+          git push
