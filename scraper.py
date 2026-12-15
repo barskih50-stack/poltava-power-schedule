@@ -18,13 +18,19 @@ try:
   response = requests.get(url, headers=headers, timeout=15)
   soup = BeautifulSoup(response.text, "html.parser")
 
-  # Збираємо всі елементи, де згадується часовий проміжок, разом із їхніми класами
-  for el in soup.find_all(["tr", "div", "li", "p", "span"]):
-    text = el.get_text(" ", strip=True)
-    if re.search(r"\b\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}\b", text) and len(text) < 120:
-      classes = " ".join(el.get("class", []))
+  # Знаходимо всі текстові згадки годин і дивимося на блок, у якому вони лежать
+  for text_node in soup.find_all(
+      string=re.compile(r"\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}")
+  ):
+    parent = text_node.parent
+    grandparent = parent.parent if parent else None
+    block = grandparent if grandparent else parent
+
+    if block:
+      classes = " ".join(block.get("class", []))
+      text = block.get_text(" ", strip=True)
       entry = f"[{classes}] {text}"
-      if entry not in result["raw_rows"]:
+      if entry not in result["raw_rows"] and len(entry) < 150:
         result["raw_rows"].append(entry)
 
 except Exception as e:
