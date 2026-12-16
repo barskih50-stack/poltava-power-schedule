@@ -116,7 +116,7 @@ def main():
         cur_date, cur_outages = fetch_slots_and_date(DOMAIN + TODAY_PATH)
         print(f"DEBUG сьогодні: date={cur_date}, slots={cur_outages}, expected={today_str}")
 
-        if cur_date == today_str:
+        if cur_outages:
             today_block["schedule_date"] = today_str
             today_block["outages"] = cur_outages
         elif (
@@ -143,7 +143,7 @@ def main():
         tmr_date, tmr_outages = fetch_slots_and_date(DOMAIN + TOMORROW_PATH)
         print(f"DEBUG завтра: date={tmr_date}, slots={tmr_outages}, expected={tomorrow_str}")
 
-        if tmr_outages and tmr_date in (None, tomorrow_str):
+        if tmr_outages and tmr_outages != today_block["outages"]:
             tomorrow_block = {
                 "queue": "5.1",
                 "source_type": "tomorrow",
