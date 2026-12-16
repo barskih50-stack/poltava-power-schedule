@@ -114,6 +114,8 @@ def main():
     try:
         # 1. Графік виключно на поточний день (today_str)
         cur_date, cur_outages = fetch_slots_and_date(DOMAIN + TODAY_PATH)
+        print(f"DEBUG сьогодні: date={cur_date}, slots={cur_outages}, expected={today_str}")
+
         if cur_date == today_str:
             today_block["schedule_date"] = today_str
             today_block["outages"] = cur_outages
@@ -121,7 +123,6 @@ def main():
             prev_bot_tmr.get("schedule_date") == today_str
             and prev_bot_tmr.get("outages")
         ):
-            # Якщо основна сторінка ще не переключилась на сьогодні, беремо збережений графік на сьогодні
             today_block["schedule_date"] = today_str
             today_block["outages"] = prev_bot_tmr["outages"]
         elif (
@@ -131,9 +132,11 @@ def main():
             today_block["schedule_date"] = today_str
             today_block["outages"] = prev_today["outages"]
 
-        # 2. Графік на наступний день — ТІЛЬКИ якщо дата реально завтрашня і є слоти
+        # 2. Графік на наступний день для Telegram-бота
         tmr_date, tmr_outages = fetch_slots_and_date(DOMAIN + TOMORROW_PATH)
-        if tmr_date == tomorrow_str and tmr_outages:
+        print(f"DEBUG завтра: date={tmr_date}, slots={tmr_outages}, expected={tomorrow_str}")
+
+        if tmr_outages and tmr_date in (None, tomorrow_str):
             tomorrow_block = {
                 "queue": "5.1",
                 "source_type": "tomorrow",
@@ -144,6 +147,7 @@ def main():
 
     except Exception as e:
         status = f"error: {str(e)}"
+        print(f"DEBUG помилка парсера: {status}")
         if prev_today.get("schedule_date") == today_str and prev_today.get("outages"):
             today_block["outages"] = prev_today["outages"]
 
@@ -182,7 +186,6 @@ def main():
         with open(BOT_TOMORROW_FILE, "w", encoding="utf-8") as f:
             json.dump(bot_tomorrow_payload, f, ensure_ascii=False, indent=2)
     elif os.path.exists(BOT_TOMORROW_FILE):
-        # Якщо графіка на реальне завтра ще немає — не залишаємо старий/хибний файл
         try:
             os.remove(BOT_TOMORROW_FILE)
         except OSError:
