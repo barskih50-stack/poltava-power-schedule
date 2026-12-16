@@ -8,9 +8,8 @@ import requests
 from bs4 import BeautifulSoup
 
 DOMAIN = "https://bezsvitla.com.ua"
-# Перевір на сайті актуальні шляхи для черги 5.1 (сьогодні та завтра)
-TODAY_PATH = "/poltava-oblast/cherha-5-1"
-TOMORROW_PATH = "/poltava-oblast/cherha-5-1/grafik-na-zavtra"
+TODAY_PATH = "/poltavska-oblast/cherha-5-1"
+TOMORROW_PATH = "/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
 
 DASHBOARD_FILE = "dashboard.json"
 SCHEDULE_FILE = "schedule.json"
