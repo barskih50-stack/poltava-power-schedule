@@ -10,7 +10,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFont
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
-ADMIN_ID = "2030608487"
+ADMIN_ID = os.environ.get("CHAT_ID") or os.environ.get("ADMIN_ID") or "203088487"
 LAST_TOMORROW_STATE_FILE = "last_tomorrow_hash.txt"
 TOMORROW_BOT_FILE = "tomorrow_bot.json"
 
