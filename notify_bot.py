@@ -11,10 +11,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 ADMIN_ID = "2030608487"
-STATE_FILE = "last_5_1_hash.txt"
 LAST_TOMORROW_STATE_FILE = "last_tomorrow_hash.txt"
 TOMORROW_BOT_FILE = "tomorrow_bot.json"
-SCHEDULE_FILE = "schedule.json"
 
 
 def get_kyiv_now() -> datetime:
@@ -29,7 +27,8 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
     clean_intervals = []
 
     for item in outages_list:
-        clean_intervals.append(text := item.strip())
+        text = item.strip()
+        clean_intervals.append(text)
         matches = re.findall(r"(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})", text)
         for start_h, start_m, end_h, end_m in matches:
             s_min = int(start_h) * 60 + int(start_m)
@@ -63,6 +62,7 @@ def create_schedule_card(queue_name: str, schedule_date_text: str, half_hours: l
     off_hours = sum(half_hours) * 0.5
 
     queue_label = f"Черга {queue_name}"
+    queue_y = 18 * scale
     date_y = 18 * scale
     draw.text((30 * scale, queue_y), queue_label, fill=(15, 23, 42), font=font_queue)
     q_bbox = draw.textbbox((30 * scale, queue_y), queue_label, font=font_queue)
@@ -219,7 +219,7 @@ def main():
     display_date = f"на завтра ({schedule_date})"
     image_buf = create_schedule_card(queue_name, display_date, half_hours)
     caption = (
-        f"<b>З’явився графік на завтра ({schedule_date})!</b> Черга {queue_name}</b>\n"
+        f"<b>З’явився графік на завтра ({schedule_date})! Черга {queue_name}</b>\n"
         f"Годин без світла: <b>{text_intervals}</b>"
     )
 
