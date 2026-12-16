@@ -14,6 +14,10 @@ ADMIN_ID = os.environ.get("CHAT_ID") or os.environ.get("ADMIN_ID") or "203088487
 LAST_TOMORROW_STATE_FILE = "last_tomorrow_hash.txt"
 TOMORROW_BOT_FILE = "tomorrow_bot.json"
 
+# Точний розмір картки як на зразку: 1242 x 1668 px
+CARD_WIDTH = 1242
+CARD_HEIGHT = 1668
+
 
 def get_kyiv_now() -> datetime:
     try:
@@ -42,55 +46,83 @@ def outages_to_half_hours(outages_list: list[str]) -> tuple[list[int], str]:
 
 
 def create_schedule_card(queue_name: str, schedule_date_text: str, half_hours: list[int]) -> io.BytesIO:
-    scale = 6
-    width, height = 540 * scale, 760 * scale
-    img = Image.new("RGB", (width, height), color=(240, 249, 255))
+    width = CARD_WIDTH
+    height = CARD_HEIGHT
+
+    bg_color = (243, 244, 246)
+    title_color = (17, 24, 39)
+    sub_color = (107, 114, 128)
+    legend_text_color = (31, 41, 55)
+    divider_color = (255, 255, 255)
+    text_white = (255, 255, 255)
+
+    # 0 = світло є (зелений), 1 = немає (червоний)
+    colors = [
+        (75, 139, 59),
+        (184, 46, 38),
+    ]
+
+    img = Image.new("RGB", (width, height), color=bg_color)
     draw = ImageDraw.Draw(img)
-    colors = [(0, 184, 148), (214, 48, 49)]
 
     font_path_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font_path_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     try:
-        font_queue = ImageFont.truetype(font_path_bold, 22 * scale)
-        font_date = ImageFont.truetype(font_path_bold, 20 * scale)
-        font_sub = ImageFont.truetype(font_path_reg, 17 * scale)
-        font_pill = ImageFont.truetype(font_path_bold, 17 * scale)
-        font_legend = ImageFont.truetype(font_path_reg, 17 * scale)
+        font_queue = ImageFont.truetype(font_path_bold, 58)
+        font_date = ImageFont.truetype(font_path_bold, 58)
+        font_sub = ImageFont.truetype(font_path_reg, 40)
+        font_pill = ImageFont.truetype(font_path_bold, 38)
+        font_legend = ImageFont.truetype(font_path_reg, 40)
     except OSError:
         font_queue = font_date = font_sub = font_pill = font_legend = ImageFont.load_default()
 
     off_hours = sum(half_hours) * 0.5
+    off_hours_str = f"{int(off_hours)}" if off_hours.is_integer() else f"{off_hours:g}"
 
-    queue_label = f"Черга {queue_name}"
-    queue_y = 18 * scale
-    date_y = 18 * scale
-    draw.text((30 * scale, queue_y), queue_label, fill=(15, 23, 42), font=font_queue)
-    q_bbox = draw.textbbox((30 * scale, queue_y), queue_label, font=font_queue)
-    date_x = q_bbox[2] + 10 * scale
-    draw.text((date_x, date_y), schedule_date_text, fill=(70, 70, 70), font=font_date)
+    # Заголовок: Черга 5.1 · 17.12.2026
+    left_x = 54
+    header_y = 44
+    queue_text = f"Черга {queue_name}"
+    sep_text = " · "
 
+    draw.text((left_x, header_y), queue_text, fill=title_color, font=font_queue)
+    q_box = draw.textbbox((left_x, header_y), queue_text, font=font_queue)
+
+    sep_x = q_box[2]
+    draw.text((sep_x, header_y), sep_text, fill=title_color, font=font_queue)
+    s_box = draw.textbbox((sep_x, header_y), sep_text, font=font_queue)
+
+    date_x = s_box[2]
+    draw.text((date_x, header_y), schedule_date_text, fill=title_color, font=font_date)
+
+    # Підзаголовок: Відключень за добу: ~12 год.
     draw.text(
-        (30 * scale, 60 * scale),
-        f"Відключень за добу: {off_hours:g} год.",
-        fill=(100, 100, 100),
+        (left_x, 126),
+        f"Відключень за добу: ~{off_hours_str} год.",
+        fill=sub_color,
         font=font_sub,
     )
 
-    col_x = [30 * scale, 280 * scale]
-    start_y = 115 * scale
-    pill_w = 230 * scale
-    pill_h = 22 * scale
-    gap_y = 8 * scale
-    radius = 8 * scale
+    # 24 плашки годин у 2 колонки по 12 рядків
+    col_x = [54, 639]
+    start_y = 205
+    pill_w = 549
+    pill_h = 99
+    gap_y = 14
+    radius = 22
 
     for hour in range(24):
         col = 0 if hour < 12 else 1
         row = hour if hour < 12 else hour - 12
-        x0, y0 = col_x[col], start_y + row * (pill_h + gap_y)
-        x1, y1 = x0 + pill_w, y0 + pill_h
+
+        x0 = col_x[col]
+        y0 = start_y + row * (pill_h + gap_y)
+        x1 = x0 + pill_w
+        y1 = y0 + pill_h
         mid_x = x0 + pill_w // 2
 
-        st_first, st_second = half_hours[hour * 2], half_hours[hour * 2 + 1]
+        st_first = half_hours[hour * 2]
+        st_second = half_hours[hour * 2 + 1]
 
         if st_first == st_second:
             draw.rounded_rectangle([x0, y0, x1, y1], radius=radius, fill=colors[st_first])
@@ -107,35 +139,43 @@ def create_schedule_card(queue_name: str, schedule_date_text: str, half_hours: l
                 fill=colors[st_second],
                 corners=(False, True, True, False),
             )
-            draw.line([(mid_x, y0), (mid_x, y1)], fill=(255, 255, 255), width=2 * scale)
+            draw.line([(mid_x, y0), (mid_x, y1)], fill=divider_color, width=5)
 
         time_label = f"{hour:02d}:00 - {(hour + 1):02d}:00"
-        bbox = draw.textbbox((0, 0), time_label, font=font_pill)
+        t_box = draw.textbbox((0, 0), time_label, font=font_pill)
+        t_w = t_box[2] - t_box[0]
+        t_h = t_box[3] - t_box[1]
         draw.text(
             (
-                x0 + (pill_w - (bbox[2] - bbox[0])) // 2,
-                y0 + (pill_h - (bbox[3] - bbox[1])) // 2 - 2 * scale,
+                x0 + (pill_w - t_w) // 2 - t_box[0],
+                y0 + (pill_h - t_h) // 2 - t_box[1],
             ),
             time_label,
-            fill=(255, 255, 255),
+            fill=text_white,
             font=font_pill,
         )
 
-    legend_y = 695 * scale
-    cur_x = 30 * scale
-    for st, label in [(0, "Світло є"), (1, "Немає")]:
+    # Легенда внизу: Світло є | Немає
+    legend_y = 1568
+    sq_size = 50
+    items = [
+        (0, "Світло є", 54),
+        (1, "Немає", 639),
+    ]
+    for st, label, lx in items:
         draw.rounded_rectangle(
-            [cur_x, legend_y, cur_x + 24 * scale, legend_y + 24 * scale],
-            radius=6 * scale,
+            [lx, legend_y, lx + sq_size, legend_y + sq_size],
+            radius=14,
             fill=colors[st],
         )
+        l_box = draw.textbbox((0, 0), label, font=font_legend)
+        l_h = l_box[3] - l_box[1]
         draw.text(
-            (cur_x + 34 * scale, legend_y - 2 * scale),
+            (lx + sq_size + 26, legend_y + (sq_size - l_h) // 2 - l_box[1]),
             label,
-            fill=(40, 40, 40),
+            fill=legend_text_color,
             font=font_legend,
         )
-        cur_x += 185 * scale
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -210,23 +250,3 @@ def main():
     tomorrow_hash = hashlib.md5(
         f"tomorrow|{schedule_date}|{half_hours}".encode("utf-8")
     ).hexdigest()
-    old_tomorrow_hash = read_hash(LAST_TOMORROW_STATE_FILE)
-
-    if tomorrow_hash == old_tomorrow_hash:
-        print("Графік на наступний день не змінювався. Відправка не потрібна.")
-        return
-
-    display_date = f"на завтра ({schedule_date})"
-    image_buf = create_schedule_card(queue_name, display_date, half_hours)
-    caption = (
-        f"<b>З’явився графік на завтра ({schedule_date})! Черга {queue_name}</b>\n"
-        f"Годин без світла: <b>{text_intervals}</b>"
-    )
-
-    if send_telegram_photo(queue_name, caption, image_buf):
-        write_hash(LAST_TOMORROW_STATE_FILE, tomorrow_hash)
-        print("Графік на завтра надіслано в Telegram!")
-
-
-if __name__ == "__main__":
-    main()
