@@ -8,6 +8,7 @@ import requests
 from bs4 import BeautifulSoup
 
 DOMAIN = "https://bezsvitla.com.ua"
+# Перевір на сайті актуальні шляхи для черги 5.1 (сьогодні та завтра)
 TODAY_PATH = "/poltava-oblast/cherha-5-1"
 TOMORROW_PATH = "/poltava-oblast/cherha-5-1/grafik-na-zavtra"
 
@@ -109,10 +110,10 @@ def main():
         "outages": [],
     }
     tomorrow_block = None
-    status = "ok"
+    errors = []
 
+    # 1. Графік виключно на поточний день (today_str)
     try:
-        # 1. Графік виключно на поточний день (today_str)
         cur_date, cur_outages = fetch_slots_and_date(DOMAIN + TODAY_PATH)
         print(f"DEBUG сьогодні: date={cur_date}, slots={cur_outages}, expected={today_str}")
 
@@ -131,8 +132,15 @@ def main():
         ):
             today_block["schedule_date"] = today_str
             today_block["outages"] = prev_today["outages"]
+    except Exception as e:
+        err_msg = f"today: {str(e)}"
+        errors.append(err_msg)
+        print(f"DEBUG помилка сьогодні: {err_msg}")
+        if prev_today.get("schedule_date") == today_str and prev_today.get("outages"):
+            today_block["outages"] = prev_today["outages"]
 
-        # 2. Графік на наступний день для Telegram-бота
+    # 2. Графік на наступний день для Telegram-бота
+    try:
         tmr_date, tmr_outages = fetch_slots_and_date(DOMAIN + TOMORROW_PATH)
         print(f"DEBUG завтра: date={tmr_date}, slots={tmr_outages}, expected={tomorrow_str}")
 
@@ -144,12 +152,12 @@ def main():
                 "updated_at": updated_at,
                 "outages": tmr_outages,
             }
-
     except Exception as e:
-        status = f"error: {str(e)}"
-        print(f"DEBUG помилка парсера: {status}")
-        if prev_today.get("schedule_date") == today_str and prev_today.get("outages"):
-            today_block["outages"] = prev_today["outages"]
+        err_msg = f"tomorrow: {str(e)}"
+        errors.append(err_msg)
+        print(f"DEBUG помилка завтра: {err_msg}")
+
+    status = "ok" if not errors else f"error: {'; '.join(errors)}"
 
     # Дашборд завжди отримує ТІЛЬКИ поточний день (today_block)
     schedule_payload = {
