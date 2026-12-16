@@ -2,7 +2,7 @@ name: Update Power Schedule
 
 on:
   schedule:
-    - cron: '*/20 * * * *' # Runs every 20 minutes
+    - cron: '*/10 * * * *' # Runs every 10 minutes
   workflow_dispatch:
 
 permissions:
@@ -24,10 +24,13 @@ jobs:
         run: pip install requests beautifulsoup4 pillow
 
       - name: Запуск парсера
+        env:
+          TZ: Europe/Kyiv
         run: python scraper.py
 
       - name: Відправка графіка 5.1 у Telegram
         env:
+          TZ: Europe/Kyiv
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: python notify_bot.py
 
