@@ -258,4 +258,16 @@ def main():
         print("Графік на наступний день не змінювався. Відправка не потрібна.")
         return
 
-    image_buf = create_schedule_card(queue_name, schedule_
+    image_buf = create_schedule_card(queue_name, schedule_date, half_hours)
+    caption = (
+        f"<b>Графік на завтра · {schedule_date} (черга {queue_name})</b>\n"
+        f"Світла немає: <b>{text_intervals}</b>"
+    )
+
+    if send_telegram_photo(queue_name, caption, image_buf):
+        write_hash(LAST_TOMORROW_STATE_FILE, tomorrow_hash)
+        print("Графік на завтра надіслано в Telegram!")
+
+
+if __name__ == "__main__":
+    main()
