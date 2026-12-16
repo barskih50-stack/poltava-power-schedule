@@ -3,18 +3,19 @@ import os
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
+
 import requests
 from bs4 import BeautifulSoup
 
-domain = "https://bezsvitla.com.ua"
-today_path = "/poltavska-oblast/cherha-5-1"
-tomorrow_path = "/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
+DOMAIN = "https://bezsvitla.com.ua"
+TODAY_PATH = "/poltava-oblast/cherha-5-1"
+TOMORROW_PATH = "/poltava-oblast/cherha-5-1/grafik-na-zavtra"
 
 DASHBOARD_FILE = "dashboard.json"
 SCHEDULE_FILE = "schedule.json"
 BOT_TOMORROW_FILE = "tomorrow_bot.json"
 
-headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 
 def get_kyiv_now() -> datetime:
@@ -24,7 +25,16 @@ def get_kyiv_now() -> datetime:
         return datetime.utcnow() + timedelta(hours=2)
 
 
-def extract_schedule_date(soup: BeautifulSoup, fallback_date: str | None = None) -> str | None:
+def normalize_date_str(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    m = re.search(r"\b(\d{2})[./](\d{2})[./](\d{4})\b", str(raw))
+    if not m:
+        return None
+    return f"{m.group(1)}.{m.group(2)}.{m.group(3)}"
+
+
+def extract_schedule_date(soup: BeautifulSoup) -> str | None:
     candidates = []
     for tag in soup.find_all(["h1", "h2", "h3", "h4", "p", "div", "span", "time"]):
         txt = tag.get_text(" ", strip=True)
@@ -34,26 +44,31 @@ def extract_schedule_date(soup: BeautifulSoup, fallback_date: str | None = None)
             word in txt.lower()
             for word in ("графік", "відключ", "черга", "сьогодні", "завтра", "на ")
         ):
-            matches = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", txt)
-            candidates.extend(matches)
+            matches = re.findall(r"\b\d{2}[./]\d{2}[./]\d{4}\b", txt)
+            for m in matches:
+                norm = normalize_date_str(m)
+                if norm:
+                    candidates.append(norm)
 
     if candidates:
         return candidates[0]
 
     full_text = soup.get_text(" ", strip=True)
-    all_dates = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", full_text)
-    if all_dates:
-        return all_dates[0]
+    all_dates = re.findall(r"\b\d{2}[./]\d{2}[./]\d{4}\b", full_text)
+    for d in all_dates:
+        norm = normalize_date_str(d)
+        if norm:
+            return norm
 
-    return fallback_date
+    return None
 
 
-def fetch_slots_and_date(url: str, fallback_date: str | None = None) -> tuple[str | None, list[str]]:
-    response = requests.get(url, headers=headers, timeout=15)
+def fetch_slots_and_date(url: str) -> tuple[str | None, list[str]]:
+    response = requests.get(url, headers=HEADERS, timeout=15)
     response.raise_for_status()
     soup = BeautifulSoup(response.text, "html.parser")
 
-    sched_date = extract_schedule_date(soup, fallback_date=fallback_date)
+    sched_date = extract_schedule_date(soup)
     outages = []
     off_slots = soup.find_all(class_="bz-schedule-slot--off")
     for slot in off_slots:
@@ -82,8 +97,8 @@ def main():
     tomorrow_str = (kyiv_now + timedelta(days=1)).strftime("%d.%m.%Y")
     updated_at = kyiv_now.strftime("%d.%m.%Y %H:%M")
 
-    prev = load_json_safe(SCHEDULE_FILE)
-    prev_today = prev.get("today") if isinstance(prev.get("today"), dict) else {}
+    prev_schedule = load_json_safe(SCHEDULE_FILE)
+    prev_today = prev_schedule.get("today") if isinstance(prev_schedule.get("today"), dict) else {}
     prev_bot_tmr = load_json_safe(BOT_TOMORROW_FILE)
 
     today_block = {
@@ -97,59 +112,59 @@ def main():
     status = "ok"
 
     try:
-        # 1. Дані на сьогодні з основної сторінки
-        cur_date, cur_outages = fetch_slots_and_date(
-            domain + today_path, fallback_date=today_str
-        )
-        today_block["schedule_date"] = cur_date or today_str
-        today_block["outages"] = cur_outages
-
-        # Якщо основна сторінка ще показує дату попереднього дня, а в tomorrow_bot.json уже була дата на сьогодні — підхоплюємо її
-        if (
-            today_block["schedule_date"] != today_str
-            and prev_bot_tmr.get("schedule_date") == today_str
+        # 1. Графік виключно на поточний день (today_str)
+        cur_date, cur_outages = fetch_slots_and_date(DOMAIN + TODAY_PATH)
+        if cur_date == today_str:
+            today_block["schedule_date"] = today_str
+            today_block["outages"] = cur_outages
+        elif (
+            prev_bot_tmr.get("schedule_date") == today_str
             and prev_bot_tmr.get("outages")
         ):
+            # Якщо основна сторінка ще не переключилась на сьогодні, беремо збережений графік на сьогодні
             today_block["schedule_date"] = today_str
             today_block["outages"] = prev_bot_tmr["outages"]
-        elif not today_block["outages"] and prev_today.get("schedule_date") == today_str:
-            today_block["outages"] = prev_today.get("outages", [])
+        elif (
+            prev_today.get("schedule_date") == today_str
+            and prev_today.get("outages")
+        ):
+            today_block["schedule_date"] = today_str
+            today_block["outages"] = prev_today["outages"]
 
-        # 2. Дані на завтра зі сторінки /grafik-na-zavtra
-        tmr_date, tmr_outages = fetch_slots_and_date(
-            domain + tomorrow_path, fallback_date=tomorrow_str
-        )
-        if tmr_outages or tmr_date == tomorrow_str:
+        # 2. Графік на наступний день — ТІЛЬКИ якщо дата реально завтрашня і є слоти
+        tmr_date, tmr_outages = fetch_slots_and_date(DOMAIN + TOMORROW_PATH)
+        if tmr_date == tomorrow_str and tmr_outages:
             tomorrow_block = {
                 "queue": "5.1",
                 "source_type": "tomorrow",
-                "schedule_date": tmr_date or tomorrow_str,
+                "schedule_date": tomorrow_str,
                 "updated_at": updated_at,
                 "outages": tmr_outages,
             }
 
     except Exception as e:
         status = f"error: {str(e)}"
+        if prev_today.get("schedule_date") == today_str and prev_today.get("outages"):
+            today_block["outages"] = prev_today["outages"]
 
-    # До 00:00 (поки дата завтрашнього графіка не зрівнялась із сьогоднішньою) активний графік — лише на сьогодні
-    is_tomorrow_active_now = bool(
-        tomorrow_block and tomorrow_block.get("schedule_date") == today_str
-    )
-    current_day_schedule = tomorrow_block if is_tomorrow_active_now else today_block
-
+    # Дашборд завжди отримує ТІЛЬКИ поточний день (today_block)
     schedule_payload = {
         "queue": "5.1",
-        "source_type": current_day_schedule["source_type"],
-        "schedule_date": current_day_schedule["schedule_date"],
-        "updated_at": updated_at,
-        "outages": current_day_schedule["outages"],
+        "source_type": "today",
+        "schedule_date": today_block["schedule_date"],
+        "updated_at": today_block["updated_at"],
+        "outages": today_block["outages"],
         "today": today_block,
-        "tomorrow": tomorrow_block if is_tomorrow_active_now else None,
+        "tomorrow": tomorrow_block,
         "status": status,
     }
 
     dashboard_payload = {
-        **current_day_schedule,
+        "queue": "5.1",
+        "source_type": "today",
+        "schedule_date": today_block["schedule_date"],
+        "updated_at": today_block["updated_at"],
+        "outages": today_block["outages"],
         "status": status,
     }
 
@@ -166,9 +181,15 @@ def main():
         }
         with open(BOT_TOMORROW_FILE, "w", encoding="utf-8") as f:
             json.dump(bot_tomorrow_payload, f, ensure_ascii=False, indent=2)
+    elif os.path.exists(BOT_TOMORROW_FILE):
+        # Якщо графіка на реальне завтра ще немає — не залишаємо старий/хибний файл
+        try:
+            os.remove(BOT_TOMORROW_FILE)
+        except OSError:
+            pass
 
     print(
-        f"Готово! Поточний день ({current_day_schedule['schedule_date']}): {len(current_day_schedule['outages'])} слотів | "
+        f"Готово! Сьогодні ({today_block['schedule_date']}): {len(today_block['outages'])} слотів | "
         f"Завтра для бота: {tomorrow_block['schedule_date'] if tomorrow_block else 'немає'}"
     )
 
