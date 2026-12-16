@@ -2,7 +2,7 @@ name: Update Power Schedule
 
 on:
   schedule:
-    - cron: '*/10 * * * *' # Runs every 10 minutes
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -11,34 +11,38 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Завантаження коду
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Налаштування Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.10'
+          python-version: "3.12"
+          cache: "pip"
 
       - name: Встановлення бібліотек
-        run: pip install requests beautifulsoup4 pillow
+        run: pip install --upgrade pip && pip install requests beautifulsoup4 pillow
 
       - name: Запуск парсера
-        env:
-          TZ: Europe/Kyiv
         run: python scraper.py
 
       - name: Відправка графіка 5.1 у Telegram
         env:
-          TZ: Europe/Kyiv
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
         run: python notify_bot.py
 
       - name: Збереження даних та стану
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || git commit -m "Оновлення графіка"
-          git pull --rebase --autostash origin main
-          git push
+          if ! git diff --staged --quiet; then
+            git commit -m "Оновлення графіка"
+            git push
+          else
+            echo "Змін немає, коміт не потрібен."
+          fi
