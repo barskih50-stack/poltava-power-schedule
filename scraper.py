@@ -116,7 +116,11 @@ def parse_json_if_possible(text: str, target_date: datetime) -> list[str] | None
             m_date = matched_date or (d_dot in vals) or (d_iso in vals)
             m_queue = matched_queue or (QUEUE in vals)
             for k, v in node.items():
-                if k in ("outages", "intervals", "slots", "hours") and isinstance(v, list) and (m_date or m_queue):
+                if (
+                    k in ("outages", "intervals", "slots", "hours")
+                    and isinstance(v, list)
+                    and (m_date or m_queue)
+                ):
                     for item in v:
                         found.extend(normalize_intervals(str(item)))
                 else:
@@ -230,4 +234,67 @@ def main() -> None:
     if DASHBOARD_PATH.exists():
         try:
             prev_dashboard = json.loads(DASHBOARD_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            prev_dashboard = {}
 
+    prev_schedule = {}
+    if SCHEDULE_PATH.exists():
+        try:
+            prev_schedule = json.loads(SCHEDULE_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            prev_schedule = {}
+
+    prev_today = (
+        prev_schedule.get("today")
+        if isinstance(prev_schedule.get("today"), dict)
+        else prev_dashboard
+    )
+    prev_tomorrow = (
+        prev_schedule.get("tomorrow")
+        if isinstance(prev_schedule.get("tomorrow"), dict)
+        else None
+    )
+
+    today_data = collect_day(today_dt, "today", prev_today)
+    tomorrow_data = collect_day(tomorrow_dt, "tomorrow", prev_tomorrow)
+
+    if (
+        not tomorrow_data["outages"]
+        and prev_tomorrow
+        and prev_tomorrow.get("schedule_date") == tomorrow_data["schedule_date"]
+        and prev_tomorrow.get("outages")
+    ):
+        tomorrow_data = prev_tomorrow
+
+    dashboard_payload = {
+        "queue": today_data["queue"],
+        "source_type": today_data["source_type"],
+        "schedule_date": today_data["schedule_date"],
+        "updated_at": today_data["updated_at"],
+        "outages": today_data["outages"],
+        "status": "ok" if today_data["outages"] else today_data["status"],
+    }
+    DASHBOARD_PATH.write_text(
+        json.dumps(dashboard_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    schedule_payload = {
+        "queue": QUEUE,
+        "updated_at": now.strftime("%d.%m.%Y %H:%M"),
+        "today": today_data,
+        "tomorrow": tomorrow_data,
+    }
+    SCHEDULE_PATH.write_text(
+        json.dumps(schedule_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    print(
+        f"today={today_data['status']} ({len(today_data['outages'])} slots, src={today_data.get('source')}) | "
+        f"tomorrow={tomorrow_data['status']} ({len(tomorrow_data['outages'])} slots, src={tomorrow_data.get('source')})"
+    )
+
+
+if __name__ == "__main__":
+    main()
