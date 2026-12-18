@@ -6,10 +6,10 @@
   "outages": [
     "10:00-13:00",
     "16:00-19:00",
-    "22:00-24:00"
+    "22:00-23:30"
   ],
-  "outage_minutes": 480,
-  "outage_hours": 8.0,
+  "outage_minutes": 450,
+  "outage_hours": 7.5,
   "slots": [
     {
       "index": 0,
@@ -297,8 +297,8 @@
       "index": 47,
       "start": "23:30",
       "end": "24:00",
-      "status": "off"
+      "status": "on"
     }
   ],
-  "updated_at": "2026-12-18T20:01:02+02:00"
+  "updated_at": "2026-12-18T20:36:56+02:00"
 }
