@@ -15,35 +15,11 @@ ROOT = Path(__file__).resolve().parent
 DASHBOARD_PATH = ROOT / "dashboard.json"
 SCHEDULE_PATH = ROOT / "schedule.json"
 
+# Залишені тільки джерела з EXTRA_SCHEDULE_URLS (через кому).
 SOURCES = [
     {
-        "name": "poe_official",
-        "priority": 1,
-        "urls": [
-            "https://www.poe.pl.ua/disconnections/",
-            "https://www.poe.pl.ua/",
-        ],
-    },
-    {
-        "name": "poltava_svitlo_vnlab",
-        "priority": 2,
-        "urls": [
-            "https://poltava-svitlo.vnlab-apps.org/cherga-5-1",
-            "https://poltava-svitlo.vnlab-apps.org/",
-        ],
-    },
-    {
-        "name": "bezsvitla_poltava",
-        "priority": 3,
-        "urls": [
-            "https://bezsvitla.com.ua/poltavska-oblast/cherha-5-1/grafik-na-{iso_date}",
-            "https://bezsvitla.com.ua/poltavska-oblast/cherha-5-1",
-            "https://bezsvitla.com.ua/novyny-oblenergo",
-        ],
-    },
-    {
         "name": "extra_urls",
-        "priority": 4,
+        "priority": 1,
         "urls": [
             u.strip()
             for u in os.environ.get("EXTRA_SCHEDULE_URLS", "").split(",")
@@ -58,7 +34,7 @@ TIME_RANGE_RE = re.compile(
 )
 
 
-def fetch_url(url: str, timeout: int = 20) -> str:
+def fetch_url(url: str, timeout: int = 15) -> str:
     sep = "&" if "?" in url else "?"
     busted = f"{url}{sep}_t={int(datetime.now(TZ).timestamp())}"
     req = urllib.request.Request(
