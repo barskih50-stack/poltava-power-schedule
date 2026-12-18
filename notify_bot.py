@@ -88,94 +88,147 @@ def load_font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def render_schedule_card(day_data: dict, title_prefix: str = "") -> bytes | None:
+def draw_centered_text(
+    draw: ImageDraw.ImageDraw,
+    box: tuple[int, int, int, int],
+    text: str,
+    font,
+    fill: str,
+) -> None:
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    cy = (y0 + y1) / 2
+    try:
+        draw.text((cx, cy), text, fill=fill, font=font, anchor="mm")
+    except TypeError:
+        bbox = draw.textbbox((0, 0), text, font=font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        draw.text((cx - tw / 2, cy - th / 2 - bbox[1]), text, fill=fill, font=font)
+
+
+def fit_font_size(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    max_width: int,
+    start_size: int,
+    min_size: int,
+    bold: bool,
+):
+    size = start_size
+    while size > min_size:
+        font = load_font(size, bold=bold)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
+            return font
+        size -= 4
+    return load_font(min_size, bold=bold)
+
+
+def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | None:
     if Image is None or ImageDraw is None:
         return None
 
     scale = 3
-    outages = day_data.get("outages", [])
-    blocked = parse_intervals_to_hours(outages)
-    outage_hours = len(blocked)
-
     width, height = 1080 * scale, 1520 * scale
     img = Image.new("RGB", (width, height), "#ffffff")
     draw = ImageDraw.Draw(img)
 
-    font_title = load_font(56 * scale, bold=True)
-    font_sub = load_font(38 * scale, bold=False)
-    font_cell = load_font(36 * scale, bold=True)
-    font_legend = load_font(38 * scale, bold=False)
+    outages = day_data.get("outages", [])
+    blocked = parse_intervals_to_hours(outages)
+    outage_hours = len(blocked)
 
-    queue = day_data.get("queue", "5.1")
-    sched_date = day_data.get("schedule_date", "")
+    queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
+    sched_date = str(day_data.get("schedule_date", "")).strip()
 
-    header_text = f"Черга {queue} · {sched_date}".strip(" ·")
-    if title_prefix and "зміни" not in title_prefix.lower():
-        header_text = f"{header_text} ({title_prefix})"
+    outer_pad = 64 * scale
+    usable_w = width - outer_pad * 2
 
-    draw.text((54 * scale, 48 * scale), header_text, fill="#111827", font=font_title)
-    draw.text(
-        (54 * scale, 128 * scale),
-        f"Відключень за добу: ~{outage_hours} год.",
-        fill="#6b7280",
-        font=font_sub,
-    )
+    title = f"Черга {queue} · {sched_date}".strip(" ·")
+    if is_tomorrow:
+        title = f"{title} (завтра)"
 
-    margin_x = 54 * scale
-    gap_x = 44 * scale
-    col_w = (width - margin_x * 2 - gap_x) // 2
-    row_h = 84 * scale
-    gap_y = 18 * scale
-    start_y = 225 * scale
+    font_title = fit_font_size(draw, title, usable_w, 56 * scale, 32 * scale, bold=True)
+    subtitle = f"Відключень за добу: ~{outage_hours} год."
+    font_sub = fit_font_size(draw, subtitle, usable_w, 38 * scale, 24 * scale, bold=False)
+
+    title_y = 68 * scale
+    draw.text((outer_pad, title_y), title, fill="#111827", font=font_title)
+    t_bbox = draw.textbbox((outer_pad, title_y), title, font=font_title)
+
+    sub_y = t_bbox[3] + 18 * scale
+    draw.text((outer_pad, sub_y), subtitle, fill="#6b7280", font=font_sub)
+    s_bbox = draw.textbbox((outer_pad, sub_y), subtitle, font=font_sub)
+
+    legend_h = 64 * scale
+    legend_gap_top = 42 * scale
+    bottom_pad = 68 * scale
+
+    grid_top = s_bbox[3] + 44 * scale
+    grid_bottom = height - bottom_pad - legend_h - legend_gap_top
+    grid_h = grid_bottom - grid_top
+
+    gap_x = 42 * scale
+    gap_y = 14 * scale
+    col_w = (usable_w - gap_x) // 2
+    row_h = max(48 * scale, (grid_h - gap_y * 11) // 12)
+
+    total_grid_h = row_h * 12 + gap_y * 11
+    grid_top += max(0, (grid_h - total_grid_h) // 2)
+
+    font_cell = fit_font_size(draw, "00:00 - 24:00", col_w - 36 * scale, 34 * scale, 20 * scale, bold=True)
 
     for h in range(24):
         col = 0 if h < 12 else 1
         row = h % 12
-        x0 = margin_x + col * (col_w + gap_x)
-        y0 = start_y + row * (row_h + gap_y)
+        x0 = outer_pad + col * (col_w + gap_x)
+        y0 = grid_top + row * (row_h + gap_y)
         x1 = x0 + col_w
         y1 = y0 + row_h
 
-        is_off = h in blocked
-        fill = "#b92b27" if is_off else "#3f863c"
+        fill = "#b92b27" if h in blocked else "#3f863c"
         draw.rounded_rectangle([x0, y0, x1, y1], radius=16 * scale, fill=fill)
+        draw_centered_text(draw, (x0, y0, x1, y1), f"{h:02d}:00 - {h + 1:02d}:00", font_cell, "#ffffff")
 
-        label = f"{h:02d}:00 - {h + 1:02d}:00"
-        bbox = draw.textbbox((0, 0), label, font=font_cell)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text(
-            (x0 + (col_w - tw) / 2, y0 + (row_h - th) / 2 - 2 * scale),
-            label,
-            fill="#ffffff",
-            font=font_cell,
-        )
+    legend_y = grid_top + total_grid_h + legend_gap_top
+    box_size = 56 * scale
+    font_legend = fit_font_size(draw, "Світло є", col_w - box_size - 40 * scale, 38 * scale, 22 * scale, bold=False)
 
-    legend_y = start_y + 12 * (row_h + gap_y) + 32 * scale
-    box_size = 54 * scale
-
+    # Ліва колонка легенди — по центру лівої колонки
+    left_label = "Світло є"
+    l_bbox = draw.textbbox((0, 0), left_label, font=font_legend)
+    left_group_w = box_size + 22 * scale + (l_bbox[2] - l_bbox[0])
+    left_start = outer_pad + (col_w - left_group_w) / 2
     draw.rounded_rectangle(
-        [margin_x, legend_y, margin_x + box_size, legend_y + box_size],
+        [left_start, legend_y, left_start + box_size, legend_y + box_size],
         radius=12 * scale,
         fill="#3f863c",
     )
-    draw.text(
-        (margin_x + box_size + 24 * scale, legend_y + 4 * scale),
-        "Світло є",
-        fill="#111827",
-        font=font_legend,
+    draw_centered_text(
+        draw,
+        (left_start + box_size + 22 * scale, legend_y, outer_pad + col_w, legend_y + box_size),
+        left_label,
+        font_legend,
+        "#111827",
     )
 
-    right_x = margin_x + col_w + gap_x
+    # Права колонка легенди — по центру правої колонки
+    right_col_x0 = outer_pad + col_w + gap_x
+    right_label = "Немає"
+    r_bbox = draw.textbbox((0, 0), right_label, font=font_legend)
+    right_group_w = box_size + 22 * scale + (r_bbox[2] - r_bbox[0])
+    right_start = right_col_x0 + (col_w - right_group_w) / 2
     draw.rounded_rectangle(
-        [right_x, legend_y, right_x + box_size, legend_y + box_size],
+        [right_start, legend_y, right_start + box_size, legend_y + box_size],
         radius=12 * scale,
         fill="#b92b27",
     )
-    draw.text(
-        (right_x + box_size + 24 * scale, legend_y + 4 * scale),
-        "Немає",
-        fill="#111827",
-        font=font_legend,
+    draw_centered_text(
+        draw,
+        (right_start + box_size + 22 * scale, legend_y, right_col_x0 + col_w, legend_y + box_size),
+        right_label,
+        font_legend,
+        "#111827",
     )
 
     buf = io.BytesIO()
@@ -219,22 +272,23 @@ def send_telegram_photo(image_bytes: bytes, caption: str) -> None:
         resp.read()
 
 
-def format_caption(day_data: dict, prefix: str) -> str:
-    queue = day_data.get("queue", "5.1")
-    sched_date = day_data.get("schedule_date", "")
-    outages = day_data.get("outages", [])
-    source = day_data.get("source", "cache")
-    lines = [f"{prefix} (черга {queue}, {sched_date}):"]
-    if outages:
-        lines.extend(f"• {slot}" for slot in outages)
-    else:
-        lines.append("• Дані відсутні")
-    lines.append(f"Джерело: {source}")
-    return "\n".join(lines)
+def format_caption(day_data: dict, heading: str) -> str:
+    queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
+    sched_date = str(day_data.get("schedule_date", "")).strip()
+    outages = [str(x).replace("-", " – ").strip() for x in day_data.get("outages", []) if str(x).strip()]
+
+    header = f"{heading} · {sched_date} (черга {queue})".strip()
+    outages_line = ", ".join(outages) if outages else "дані відсутні"
+    caption = f"{header}\nСвітла немає: {outages_line}"
+    return caption[:1024]
 
 
 def notify_day(
-    day_data: dict, state_path: Path, prefix: str, label: str, card_title: str = ""
+    day_data: dict,
+    state_path: Path,
+    heading: str,
+    label: str,
+    is_tomorrow: bool = False,
 ) -> None:
     outages = day_data.get("outages", [])
     if not outages:
@@ -247,8 +301,8 @@ def notify_day(
         print(f"{label} unchanged; no Telegram message.")
         return
 
-    caption = format_caption(day_data, prefix)
-    card = render_schedule_card(day_data, title_prefix=card_title)
+    caption = format_caption(day_data, heading)
+    card = render_schedule_card(day_data, is_tomorrow=is_tomorrow)
     try:
         if card:
             send_telegram_photo(card, caption)
@@ -274,15 +328,21 @@ def main() -> None:
     tomorrow_data = schedule.get("tomorrow") if isinstance(schedule.get("tomorrow"), dict) else {}
 
     if isinstance(today_data, dict) and today_data:
-        notify_day(today_data, STATE_TODAY_HASH, "⚡ Зміни в графіку", "TODAY", card_title="")
+        notify_day(
+            today_data,
+            STATE_TODAY_HASH,
+            "Оновлено графік на сьогодні",
+            "TODAY",
+            is_tomorrow=False,
+        )
 
     if isinstance(tomorrow_data, dict) and tomorrow_data:
         notify_day(
             tomorrow_data,
             STATE_TOMORROW_HASH,
-            "📅 Графік на завтра",
+            "Оновлено графік на завтра",
             "TOMORROW",
-            card_title="завтра",
+            is_tomorrow=True,
         )
 
 
