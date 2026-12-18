@@ -1,11 +1,11 @@
 {
   "queue": "5.1",
-  "updated_at": "18.12.2026 14:53",
+  "updated_at": "18.12.2026 14:55",
   "today": {
     "queue": "5.1",
     "source_type": "today",
     "schedule_date": "18.12.2026",
-    "updated_at": "18.12.2026 14:53",
+    "updated_at": "18.12.2026 14:55",
     "outages": [
       "10:00 – 13:00",
       "16:00 – 19:00",
@@ -18,7 +18,7 @@
     "queue": "5.1",
     "source_type": "tomorrow",
     "schedule_date": "19.12.2026",
-    "updated_at": "18.12.2026 14:53",
+    "updated_at": "18.12.2026 14:55",
     "outages": [],
     "status": "pending",
     "source": "none"
