@@ -97,7 +97,9 @@ def build_48_slots(outages: list[str]) -> list[dict]:
             "index": idx,
             "start": minutes_to_hm(idx * 30),
             "end": minutes_to_hm((idx + 1) * 30, is_end=True),
-            "status": "off" if any(s < (idx + 1) * 30 and e > idx * 30 for s, e in intervals) else "on",
+            "status": "off"
+            if any(s < (idx + 1) * 30 and e > idx * 30 for s, e in intervals)
+            else "on",
         }
         for idx in range(48)
     ]
@@ -170,6 +172,58 @@ def extract_dates_from_text(text: str) -> list[str]:
     return seen
 
 
+def parse_outage_data_ua_json(
+    data: dict, queue: str, today_str: str, tomorrow_str: str
+) -> dict[str, tuple[list[str], str]]:
+    """Парсить poltava.json (fact.data -> ts -> GPVx.y), ігноруючи maybe/mfirst/msecond."""
+    result: dict[str, tuple[list[str], str]] = {}
+    if not isinstance(data, dict):
+        return result
+
+    fact = data.get("fact")
+    if not isinstance(fact, dict):
+        return result
+
+    fact_data = fact.get("data")
+    if not isinstance(fact_data, dict):
+        return result
+
+    gpv_key = f"GPV{queue}"
+
+    for ts_key, queues_map in fact_data.items():
+        if not isinstance(queues_map, dict):
+            continue
+        hours_map = queues_map.get(gpv_key)
+        if not isinstance(hours_map, dict):
+            continue
+
+        try:
+            dt = datetime.fromtimestamp(int(ts_key), tz=TZ)
+            date_str = dt.strftime("%d.%m.%Y")
+        except Exception:
+            continue
+
+        if date_str not in (today_str, tomorrow_str):
+            continue
+
+        confirmed_raw: list[str] = []
+        for h in range(1, 25):
+            status = str(hours_map.get(str(h), "")).strip().lower()
+            start_h = h - 1
+            if status == "no":
+                confirmed_raw.append(f"{start_h:02d}:00-{h:02d}:00")
+            elif status == "first":
+                confirmed_raw.append(f"{start_h:02d}:00-{start_h:02d}:30")
+            elif status == "second":
+                confirmed_raw.append(f"{start_h:02d}:30-{h:02d}:00")
+
+        norm = normalize_intervals(confirmed_raw)
+        if norm:
+            result[date_str] = (norm, "outage-data-ua")
+
+    return result
+
+
 def load_json_safe(path: Path) -> dict:
     if not path.exists():
         return {}
@@ -223,6 +277,12 @@ def scrape_all(queue: str = DEFAULT_QUEUE, urls: list[str] | None = None) -> dic
             parsed_json = None
 
         if isinstance(parsed_json, dict):
+            ua_parsed = parse_outage_data_ua_json(
+                parsed_json, queue, today_str, tomorrow_str
+            )
+            for d, (ivs, _src) in ua_parsed.items():
+                parsed_by_date[d] = (ivs, url)
+
             for key in ("today", "tomorrow"):
                 entry = parsed_json.get(key)
                 if isinstance(entry, dict):
@@ -233,11 +293,13 @@ def scrape_all(queue: str = DEFAULT_QUEUE, urls: list[str] | None = None) -> dic
                             or (today_str if key == "today" else tomorrow_str)
                         )
                         ivs = normalize_intervals(entry.get("outages", []))
-                        if ivs:
+                        if ivs and d not in parsed_by_date:
                             parsed_by_date[d] = (ivs, url)
 
         plain = strip_html_to_text(raw)
-        ivs = extract_queue_intervals_from_text(plain, queue) or extract_queue_intervals_from_text(raw, queue)
+        ivs = extract_queue_intervals_from_text(plain, queue) or extract_queue_intervals_from_text(
+            raw, queue
+        )
         if ivs:
             dates = extract_dates_from_text(plain)
             if tomorrow_str in dates and tomorrow_str not in parsed_by_date:
@@ -275,7 +337,10 @@ def scrape_all(queue: str = DEFAULT_QUEUE, urls: list[str] | None = None) -> dic
         tomorrow_payload = build_day_payload(queue, tomorrow_str, ivs, "live", src)
     else:
         cached_tomorrow = prev_cache.get("tomorrow") or prev_schedule.get("tomorrow") or {}
-        if isinstance(cached_tomorrow, dict) and cached_tomorrow.get("schedule_date") == tomorrow_str:
+        if (
+            isinstance(cached_tomorrow, dict)
+            and cached_tomorrow.get("schedule_date") == tomorrow_str
+        ):
             ivs = normalize_intervals(cached_tomorrow.get("outages", []))
             tomorrow_payload = build_day_payload(queue, tomorrow_str, ivs, "cache", "cache")
         else:
@@ -298,7 +363,9 @@ def scrape_all(queue: str = DEFAULT_QUEUE, urls: list[str] | None = None) -> dic
     if today_payload["outages"] or tomorrow_payload["outages"]:
         cache_data = {
             "today": today_payload if today_payload["outages"] else prev_cache.get("today", {}),
-            "tomorrow": tomorrow_payload if tomorrow_payload["outages"] else prev_cache.get("tomorrow", {}),
+            "tomorrow": tomorrow_payload
+            if tomorrow_payload["outages"]
+            else prev_cache.get("tomorrow", {}),
         }
         CACHE_PATH.write_text(
             json.dumps(cache_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
