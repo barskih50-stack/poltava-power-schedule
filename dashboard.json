@@ -2,11 +2,11 @@
   "queue": "5.1",
   "source_type": "today",
   "schedule_date": "18.12.2026",
-  "updated_at": "18.12.2026 11:14",
+  "updated_at": "18.12.2026 11:25",
   "outages": [
     "10:00 – 13:00",
     "16:00 – 19:00",
     "22:00 – 24:00"
   ],
-  "status": "ok"
+  "status": "error: today: 403 Client Error: Forbidden for url: https://bezsvitla.com.ua/poltavska-oblast/cherha-5-1; tomorrow: 403 Client Error: Forbidden for url: https://bezsvitla.com.ua/poltavska-oblast/cherha-5-1/grafik-na-zavtra"
 }
