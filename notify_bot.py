@@ -25,6 +25,9 @@ BOT_TOKEN = (
 )
 CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 
+COLOR_ON = "#3f863c"
+COLOR_OFF = "#b92b27"
+
 
 def load_json(path: Path) -> dict:
     if not path.exists():
@@ -55,7 +58,7 @@ def _parse_hm_to_minutes(value: str, is_end: bool = False) -> int | None:
         return None
     h = int(m.group(1))
     mins = int(m.group(2))
-    if mins not in (0, 15, 30, 45) and mins >= 60:
+    if mins >= 60:
         return None
     total = h * 60 + mins
     if is_end and total == 0:
@@ -89,7 +92,6 @@ def parse_intervals_to_half_hours(outages: list[str]) -> set[int]:
 
 
 def compute_outage_minutes(outages: list[str]) -> int:
-    """Об'єднує інтервали й рахує точні хвилини відключень за добу."""
     intervals = sorted(parse_outage_intervals(outages))
     if not intervals:
         return 0
@@ -174,12 +176,38 @@ def fit_font_size(
     return load_font(min_size, bold=bold)
 
 
-def format_slot_label(slot: int) -> str:
-    start_m = slot * 30
-    end_m = (slot + 1) * 30
-    sh, sm = divmod(start_m, 60)
-    eh, em = divmod(end_m, 60)
-    return f"{sh:02d}:{sm:02d} - {eh:02d}:{em:02d}"
+def draw_split_hour_pill(
+    width: int,
+    height: int,
+    radius: int,
+    first_off: bool,
+    second_off: bool,
+) -> Image.Image:
+    """Малює 1 плитку години із заокругленими краями та 30-хвилинним поділом."""
+    pill = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    pdraw = ImageDraw.Draw(pill)
+
+    left_color = COLOR_OFF if first_off else COLOR_ON
+    right_color = COLOR_OFF if second_off else COLOR_ON
+    mid = width // 2
+
+    pdraw.rectangle([0, 0, mid, height], fill=left_color)
+    pdraw.rectangle([mid, 0, width, height], fill=right_color)
+
+    if first_off != second_off:
+        divider_w = max(2, width // 160)
+        pdraw.rectangle(
+            [mid - divider_w // 2, 0, mid + divider_w // 2 + 1, height],
+            fill="#ffffff",
+        )
+
+    mask = Image.new("L", (width, height), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.rounded_rectangle([0, 0, width, height], radius=radius, fill=255)
+
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    out.paste(pill, (0, 0), mask)
+    return out
 
 
 def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | None:
@@ -187,7 +215,7 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
         return None
 
     scale = 3
-    width, height = 1080 * scale, 2240 * scale
+    width, height = 1080 * scale, 1520 * scale
     img = Image.new("RGB", (width, height), "#ffffff")
     draw = ImageDraw.Draw(img)
 
@@ -199,7 +227,7 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
     sched_date = str(day_data.get("schedule_date", "")).strip()
 
-    outer_pad = 54 * scale
+    outer_pad = 64 * scale
     usable_w = width - outer_pad * 2
 
     title = f"Черга {queue} · {sched_date}".strip(" ·")
@@ -210,48 +238,55 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     subtitle = f"Відключень за добу: {hours_text}"
     font_sub = fit_font_size(draw, subtitle, usable_w, 38 * scale, 24 * scale, bold=False)
 
-    title_y = 56 * scale
+    title_y = 64 * scale
     draw.text((outer_pad, title_y), title, fill="#111827", font=font_title)
     t_bbox = draw.textbbox((outer_pad, title_y), title, font=font_title)
 
-    sub_y = t_bbox[3] + 14 * scale
+    sub_y = t_bbox[3] + 16 * scale
     draw.text((outer_pad, sub_y), subtitle, fill="#6b7280", font=font_sub)
     s_bbox = draw.textbbox((outer_pad, sub_y), subtitle, font=font_sub)
 
     legend_h = 64 * scale
-    legend_gap_top = 36 * scale
-    bottom_pad = 56 * scale
+    legend_gap_top = 40 * scale
+    bottom_pad = 64 * scale
 
-    grid_top = s_bbox[3] + 36 * scale
+    grid_top = s_bbox[3] + 40 * scale
     grid_bottom = height - bottom_pad - legend_h - legend_gap_top
     grid_h = grid_bottom - grid_top
 
-    gap_x = 32 * scale
-    gap_y = 8 * scale
+    gap_x = 42 * scale
+    gap_y = 14 * scale
     col_w = (usable_w - gap_x) // 2
-    rows_per_col = 24
-    row_h = max(34 * scale, (grid_h - gap_y * (rows_per_col - 1)) // rows_per_col)
+    row_h = max(48 * scale, (grid_h - gap_y * 11) // 12)
 
-    total_grid_h = row_h * rows_per_col + gap_y * (rows_per_col - 1)
+    total_grid_h = row_h * 12 + gap_y * 11
     grid_top += max(0, (grid_h - total_grid_h) // 2)
 
     font_cell = fit_font_size(
-        draw, "00:00 - 24:00", col_w - 24 * scale, 28 * scale, 18 * scale, bold=True
+        draw, "00:00 - 24:00", col_w - 36 * scale, 34 * scale, 20 * scale, bold=True
     )
 
-    for slot in range(48):
-        col = 0 if slot < rows_per_col else 1
-        row = slot % rows_per_col
+    for h in range(24):
+        col = 0 if h < 12 else 1
+        row = h % 12
         x0 = outer_pad + col * (col_w + gap_x)
         y0 = grid_top + row * (row_h + gap_y)
         x1 = x0 + col_w
         y1 = y0 + row_h
 
-        fill = "#b92b27" if slot in blocked_slots else "#3f863c"
-        radius = min(12 * scale, row_h // 3)
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=radius, fill=fill)
+        first_off = (h * 2) in blocked_slots
+        second_off = (h * 2 + 1) in blocked_slots
+
+        pill = draw_split_hour_pill(
+            width=col_w,
+            height=row_h,
+            radius=16 * scale,
+            first_off=first_off,
+            second_off=second_off,
+        )
+        img.paste(pill, (x0, y0), pill)
         draw_centered_text(
-            draw, (x0, y0, x1, y1), format_slot_label(slot), font_cell, "#ffffff"
+            draw, (x0, y0, x1, y1), f"{h:02d}:00 - {h + 1:02d}:00", font_cell, "#ffffff"
         )
 
     legend_y = grid_top + total_grid_h + legend_gap_top
@@ -267,7 +302,7 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     draw.rounded_rectangle(
         [left_start, legend_y, left_start + box_size, legend_y + box_size],
         radius=12 * scale,
-        fill="#3f863c",
+        fill=COLOR_ON,
     )
     draw_centered_text(
         draw,
@@ -285,7 +320,7 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     draw.rounded_rectangle(
         [right_start, legend_y, right_start + box_size, legend_y + box_size],
         radius=12 * scale,
-        fill="#b92b27",
+        fill=COLOR_OFF,
     )
     draw_centered_text(
         draw,
