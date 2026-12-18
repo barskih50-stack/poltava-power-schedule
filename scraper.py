@@ -15,8 +15,6 @@ ROOT = Path(__file__).resolve().parent
 DASHBOARD_PATH = ROOT / "dashboard.json"
 SCHEDULE_PATH = ROOT / "schedule.json"
 
-# Відкриті джерела (підставляйте/додавайте актуальні URL за потреби).
-# Підтримуються плейсхолдери {iso_date} (YYYY-MM-DD) та {dot_date} (DD.MM.YYYY).
 SOURCES = [
     {
         "name": "poe_official",
@@ -44,7 +42,7 @@ SOURCES = [
         ],
     },
     {
-        "name": "yasno_or_mirrors_env",
+        "name": "extra_urls",
         "priority": 4,
         "urls": [
             u.strip()
@@ -66,9 +64,8 @@ def fetch_url(url: str, timeout: int = 20) -> str:
     req = urllib.request.Request(
         busted,
         headers={
-            "User-Agent": "Mozilla/5.0 PoltavaScheduleBot/1.0",
-            "Accept": "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.8",
-            "Accept-Language": "uk-UA,uk;q=0.9,en;q=0.8",
+            "User-Agent": "PoltavaScheduleBot/1.0",
+            "Accept": "text/html,application/xhtml+xml,application/json,*/*;q=0.8",
             "Cache-Control": "no-cache",
         },
     )
@@ -116,4 +113,120 @@ def parse_json_if_possible(text: str, target_date: datetime) -> list[str] | None
         found = []
         if isinstance(node, dict):
             vals = " ".join(str(v) for v in node.values())
-            m_date = matched_date or (d
+            m_date = matched_date or (d_dot in vals) or (d_iso in vals)
+            m_queue = matched_queue or (QUEUE in vals)
+            for k, v in node.items():
+                if k in ("outages", "intervals", "slots", "hours") and isinstance(v, list) and (m_date or m_queue):
+                    for item in v:
+                        found.extend(normalize_intervals(str(item)))
+                else:
+                    found.extend(walk(v, m_date, m_queue))
+        elif isinstance(node, list):
+            for item in node:
+                found.extend(walk(item, matched_date, matched_queue))
+        return found
+
+    intervals = walk(data)
+    dedup = []
+    for x in intervals:
+        if x not in dedup:
+            dedup.append(x)
+    return dedup[:8] if dedup else None
+
+
+def extract_intervals_for_day(text: str, target_date: datetime, queue: str) -> list[str]:
+    json_res = parse_json_if_possible(text, target_date)
+    if json_res:
+        return json_res
+
+    d_dot = target_date.strftime("%d.%m.%Y")
+    d_iso = target_date.strftime("%Y-%m-%d")
+    d_short = target_date.strftime("%d.%m")
+    q_variants = {queue, queue.replace(".", ","), queue.replace(".", "-")}
+
+    lines = text.splitlines()
+    windows = []
+    for i, line in enumerate(lines):
+        has_q = any(q in line for q in q_variants)
+        has_d = (d_dot in line) or (d_iso in line) or (d_short in line)
+        if has_q or has_d:
+            block = "\n".join(lines[max(0, i - 2) : min(len(lines), i + 10)])
+            if any(q in block for q in q_variants):
+                windows.append(block)
+
+    outages = []
+    for block in windows:
+        for line in block.splitlines():
+            low = line.lower()
+            if any(skip in low for skip in ("світло буде", "є світло", "включення", "відновлення")):
+                continue
+            for interval in normalize_intervals(line):
+                if interval not in outages:
+                    outages.append(interval)
+
+    if len(outages) > 8:
+        return []
+    return outages
+
+
+def collect_day(target_date: datetime, source_type: str, prev_day: dict | None) -> dict:
+    now_str = datetime.now(TZ).strftime("%d.%m.%Y %H:%M")
+    d_dot = target_date.strftime("%d.%m.%Y")
+    d_iso = target_date.strftime("%Y-%m-%d")
+
+    for src in sorted(SOURCES, key=lambda s: s["priority"]):
+        for tpl in src["urls"]:
+            url = tpl.format(iso_date=d_iso, dot_date=d_dot)
+            try:
+                text = fetch_url(url)
+                outages = extract_intervals_for_day(text, target_date, QUEUE)
+                if outages:
+                    return {
+                        "queue": QUEUE,
+                        "source_type": source_type,
+                        "schedule_date": d_dot,
+                        "updated_at": now_str,
+                        "outages": outages,
+                        "status": "ok",
+                        "source": src["name"],
+                        "source_url": url,
+                    }
+            except (urllib.error.URLError, TimeoutError, Exception) as exc:
+                print(f"[{source_type}] {src['name']} failed ({url}): {exc}")
+
+    if (
+        source_type == "today"
+        and prev_day
+        and prev_day.get("schedule_date") == d_dot
+        and prev_day.get("outages")
+    ):
+        return {
+            "queue": QUEUE,
+            "source_type": "today",
+            "schedule_date": d_dot,
+            "updated_at": now_str,
+            "outages": prev_day["outages"],
+            "status": "stale_fallback",
+            "source": prev_day.get("source", "cache"),
+        }
+
+    return {
+        "queue": QUEUE,
+        "source_type": source_type,
+        "schedule_date": d_dot,
+        "updated_at": now_str,
+        "outages": [],
+        "status": "pending" if source_type == "tomorrow" else "not_found",
+        "source": "none",
+    }
+
+
+def main() -> None:
+    now = datetime.now(TZ)
+    today_dt = now
+    tomorrow_dt = now + timedelta(days=1)
+
+    prev_dashboard = {}
+    if DASHBOARD_PATH.exists():
+        try:
+            prev_dashboard = json.loads(DASHBOARD_PATH.read_text(
