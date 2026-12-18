@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -45,22 +46,70 @@ def compute_hash(payload: dict) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def parse_intervals_to_hours(outages: list[str]) -> set[int]:
-    blocked_hours: set[int] = set()
+def _parse_hm_to_minutes(value: str, is_end: bool = False) -> int | None:
+    s = value.strip()
+    if s in ("24:00", "24", "24.00"):
+        return 1440
+    m = re.match(r"^(\d{1,2}):(\d{2})$", s)
+    if not m:
+        return None
+    h = int(m.group(1))
+    mins = int(m.group(2))
+    if mins not in (0, 15, 30, 45) and mins >= 60:
+        return None
+    total = h * 60 + mins
+    if is_end and total == 0:
+        return 1440
+    return max(0, min(1440, total))
+
+
+def parse_outage_intervals(outages: list[str]) -> list[tuple[int, int]]:
+    intervals: list[tuple[int, int]] = []
     for item in outages:
-        parts = item.replace("–", "-").replace("—", "-").split("-")
+        parts = re.split(r"\s*[–—-]\s*", str(item).strip())
         if len(parts) != 2:
             continue
-        try:
-            h1, _ = [int(x) for x in parts[0].strip().split(":")]
-            h2, m2 = [int(x) for x in parts[1].strip().split(":")]
-        except ValueError:
+        start_m = _parse_hm_to_minutes(parts[0], is_end=False)
+        end_m = _parse_hm_to_minutes(parts[1], is_end=True)
+        if start_m is None or end_m is None or end_m <= start_m:
             continue
-        start_h = h1
-        end_h = h2 if m2 == 0 else min(24, h2 + 1)
-        for h in range(max(0, start_h), min(24, end_h)):
-            blocked_hours.add(h)
-    return blocked_hours
+        intervals.append((start_m, end_m))
+    return intervals
+
+
+def parse_intervals_to_half_hours(outages: list[str]) -> set[int]:
+    """Повертає множину індексів слотів 0..47 (кожен слот = 30 хв)."""
+    blocked_slots: set[int] = set()
+    for start_m, end_m in parse_outage_intervals(outages):
+        first_slot = start_m // 30
+        last_slot = (end_m - 1) // 30
+        for slot in range(max(0, first_slot), min(48, last_slot + 1)):
+            blocked_slots.add(slot)
+    return blocked_slots
+
+
+def compute_outage_minutes(outages: list[str]) -> int:
+    """Об'єднує інтервали й рахує точні хвилини відключень за добу."""
+    intervals = sorted(parse_outage_intervals(outages))
+    if not intervals:
+        return 0
+    merged: list[list[int]] = [[intervals[0][0], intervals[0][1]]]
+    for start_m, end_m in intervals[1:]:
+        last = merged[-1]
+        if start_m <= last[1]:
+            last[1] = max(last[1], end_m)
+        else:
+            merged.append([start_m, end_m])
+    return sum(end_m - start_m for start_m, end_m in merged)
+
+
+def format_hours_label(total_minutes: int) -> str:
+    hours = total_minutes / 60.0
+    if abs(hours - round(hours)) < 1e-9:
+        return f"~{int(round(hours))} год."
+    if abs(hours * 2 - round(hours * 2)) < 1e-9:
+        return f"~{hours:.1f} год.".replace(".0", "")
+    return f"~{hours:.1f} год."
 
 
 def load_font(size: int, bold: bool = False):
@@ -90,7 +139,7 @@ def load_font(size: int, bold: bool = False):
 
 def draw_centered_text(
     draw: ImageDraw.ImageDraw,
-    box: tuple[int, int, int, int],
+    box: tuple[float, float, float, float],
     text: str,
     font,
     fill: str,
@@ -125,23 +174,32 @@ def fit_font_size(
     return load_font(min_size, bold=bold)
 
 
+def format_slot_label(slot: int) -> str:
+    start_m = slot * 30
+    end_m = (slot + 1) * 30
+    sh, sm = divmod(start_m, 60)
+    eh, em = divmod(end_m, 60)
+    return f"{sh:02d}:{sm:02d} - {eh:02d}:{em:02d}"
+
+
 def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | None:
     if Image is None or ImageDraw is None:
         return None
 
     scale = 3
-    width, height = 1080 * scale, 1520 * scale
+    width, height = 1080 * scale, 2240 * scale
     img = Image.new("RGB", (width, height), "#ffffff")
     draw = ImageDraw.Draw(img)
 
     outages = day_data.get("outages", [])
-    blocked = parse_intervals_to_hours(outages)
-    outage_hours = len(blocked)
+    blocked_slots = parse_intervals_to_half_hours(outages)
+    total_minutes = compute_outage_minutes(outages)
+    hours_text = format_hours_label(total_minutes)
 
     queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
     sched_date = str(day_data.get("schedule_date", "")).strip()
 
-    outer_pad = 64 * scale
+    outer_pad = 54 * scale
     usable_w = width - outer_pad * 2
 
     title = f"Черга {queue} · {sched_date}".strip(" ·")
@@ -149,49 +207,51 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
         title = f"{title} (завтра)"
 
     font_title = fit_font_size(draw, title, usable_w, 56 * scale, 32 * scale, bold=True)
-    subtitle = f"Відключень за добу: ~{outage_hours} год."
+    subtitle = f"Відключень за добу: {hours_text}"
     font_sub = fit_font_size(draw, subtitle, usable_w, 38 * scale, 24 * scale, bold=False)
 
-    title_y = 68 * scale
+    title_y = 56 * scale
     draw.text((outer_pad, title_y), title, fill="#111827", font=font_title)
     t_bbox = draw.textbbox((outer_pad, title_y), title, font=font_title)
 
-    sub_y = t_bbox[3] + 18 * scale
+    sub_y = t_bbox[3] + 14 * scale
     draw.text((outer_pad, sub_y), subtitle, fill="#6b7280", font=font_sub)
     s_bbox = draw.textbbox((outer_pad, sub_y), subtitle, font=font_sub)
 
     legend_h = 64 * scale
-    legend_gap_top = 42 * scale
-    bottom_pad = 68 * scale
+    legend_gap_top = 36 * scale
+    bottom_pad = 56 * scale
 
-    grid_top = s_bbox[3] + 44 * scale
+    grid_top = s_bbox[3] + 36 * scale
     grid_bottom = height - bottom_pad - legend_h - legend_gap_top
     grid_h = grid_bottom - grid_top
 
-    gap_x = 42 * scale
-    gap_y = 14 * scale
+    gap_x = 32 * scale
+    gap_y = 8 * scale
     col_w = (usable_w - gap_x) // 2
-    row_h = max(48 * scale, (grid_h - gap_y * 11) // 12)
+    rows_per_col = 24
+    row_h = max(34 * scale, (grid_h - gap_y * (rows_per_col - 1)) // rows_per_col)
 
-    total_grid_h = row_h * 12 + gap_y * 11
+    total_grid_h = row_h * rows_per_col + gap_y * (rows_per_col - 1)
     grid_top += max(0, (grid_h - total_grid_h) // 2)
 
     font_cell = fit_font_size(
-        draw, "00:00 - 24:00", col_w - 36 * scale, 34 * scale, 20 * scale, bold=True
+        draw, "00:00 - 24:00", col_w - 24 * scale, 28 * scale, 18 * scale, bold=True
     )
 
-    for h in range(24):
-        col = 0 if h < 12 else 1
-        row = h % 12
+    for slot in range(48):
+        col = 0 if slot < rows_per_col else 1
+        row = slot % rows_per_col
         x0 = outer_pad + col * (col_w + gap_x)
         y0 = grid_top + row * (row_h + gap_y)
         x1 = x0 + col_w
         y1 = y0 + row_h
 
-        fill = "#b92b27" if h in blocked else "#3f863c"
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=16 * scale, fill=fill)
+        fill = "#b92b27" if slot in blocked_slots else "#3f863c"
+        radius = min(12 * scale, row_h // 3)
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=radius, fill=fill)
         draw_centered_text(
-            draw, (x0, y0, x1, y1), f"{h:02d}:00 - {h + 1:02d}:00", font_cell, "#ffffff"
+            draw, (x0, y0, x1, y1), format_slot_label(slot), font_cell, "#ffffff"
         )
 
     legend_y = grid_top + total_grid_h + legend_gap_top
@@ -280,7 +340,7 @@ def format_caption(day_data: dict, heading: str, is_tomorrow: bool = False) -> s
     queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
     sched_date = str(day_data.get("schedule_date", "")).strip()
     outages = [
-        str(x).replace("-", " – ").strip()
+        re.sub(r"\s*[-–—]\s*", " – ", str(x).strip())
         for x in day_data.get("outages", [])
         if str(x).strip()
     ]
