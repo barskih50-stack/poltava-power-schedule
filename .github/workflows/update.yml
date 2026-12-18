@@ -1,47 +1,46 @@
-name: Update Power Schedule
+name: Update Poltava 5.1 Schedule
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
-  workflow_dispatch:
+    # Кожні 30 хв з 04:00 до 22:00 UTC (орієнтовно 06:00–00:00 за Києвом)
+    - cron: "*/30 4-22 * * *"
+  workflow_dispatch: {}
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  update-and-notify:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Завантаження коду
-        uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Налаштування Python
-        uses: actions/setup-python@v6
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Встановлення бібліотек
-        run: pip install --upgrade pip && pip install requests beautifulsoup4 pillow
-
-      - name: Запуск парсера
+      - name: Scrape schedules (today & tomorrow)
+        env:
+          QUEUE: "5.1"
+          EXTRA_SCHEDULE_URLS: ${{ secrets.EXTRA_SCHEDULE_URLS }}
         run: python scraper.py
 
-      - name: Відправка графіка 5.1 у Telegram
+      - name: Notify Telegram only on changes or tomorrow schedule
         env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: python notify_bot.py
 
-      - name: Збереження даних та стану
+      - name: Commit changes
         run: |
-          git config --local user.name "github-actions[bot]"
-          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --staged --quiet; then
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dashboard.json schedule.json last_today_hash.txt last_tomorrow_hash.txt
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
             git commit -m "Оновлення графіка"
             git push
-          else
-            echo "Змін немає, коміт не потрібен."
           fi
