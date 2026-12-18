@@ -176,7 +176,9 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     total_grid_h = row_h * 12 + gap_y * 11
     grid_top += max(0, (grid_h - total_grid_h) // 2)
 
-    font_cell = fit_font_size(draw, "00:00 - 24:00", col_w - 36 * scale, 34 * scale, 20 * scale, bold=True)
+    font_cell = fit_font_size(
+        draw, "00:00 - 24:00", col_w - 36 * scale, 34 * scale, 20 * scale, bold=True
+    )
 
     for h in range(24):
         col = 0 if h < 12 else 1
@@ -188,13 +190,16 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
 
         fill = "#b92b27" if h in blocked else "#3f863c"
         draw.rounded_rectangle([x0, y0, x1, y1], radius=16 * scale, fill=fill)
-        draw_centered_text(draw, (x0, y0, x1, y1), f"{h:02d}:00 - {h + 1:02d}:00", font_cell, "#ffffff")
+        draw_centered_text(
+            draw, (x0, y0, x1, y1), f"{h:02d}:00 - {h + 1:02d}:00", font_cell, "#ffffff"
+        )
 
     legend_y = grid_top + total_grid_h + legend_gap_top
     box_size = 56 * scale
-    font_legend = fit_font_size(draw, "Світло є", col_w - box_size - 40 * scale, 38 * scale, 22 * scale, bold=False)
+    font_legend = fit_font_size(
+        draw, "Світло є", col_w - box_size - 40 * scale, 38 * scale, 22 * scale, bold=False
+    )
 
-    # Ліва колонка легенди — по центру лівої колонки
     left_label = "Світло є"
     l_bbox = draw.textbbox((0, 0), left_label, font=font_legend)
     left_group_w = box_size + 22 * scale + (l_bbox[2] - l_bbox[0])
@@ -212,7 +217,6 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
         "#111827",
     )
 
-    # Права колонка легенди — по центру правої колонки
     right_col_x0 = outer_pad + col_w + gap_x
     right_label = "Немає"
     r_bbox = draw.textbbox((0, 0), right_label, font=font_legend)
@@ -272,12 +276,24 @@ def send_telegram_photo(image_bytes: bytes, caption: str) -> None:
         resp.read()
 
 
-def format_caption(day_data: dict, heading: str) -> str:
+def format_caption(day_data: dict, heading: str, is_tomorrow: bool = False) -> str:
     queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
     sched_date = str(day_data.get("schedule_date", "")).strip()
-    outages = [str(x).replace("-", " – ").strip() for x in day_data.get("outages", []) if str(x).strip()]
+    outages = [
+        str(x).replace("-", " – ").strip()
+        for x in day_data.get("outages", [])
+        if str(x).strip()
+    ]
 
-    header = f"{heading} · {sched_date} (черга {queue})".strip()
+    if is_tomorrow:
+        header = f"{heading} {sched_date}".strip()
+        if queue:
+            header = f"{header} (черга {queue})"
+    else:
+        header = f"{heading} · {sched_date}".strip(" ·")
+        if queue:
+            header = f"{header} (черга {queue})"
+
     outages_line = ", ".join(outages) if outages else "дані відсутні"
     caption = f"{header}\nСвітла немає: {outages_line}"
     return caption[:1024]
@@ -301,7 +317,7 @@ def notify_day(
         print(f"{label} unchanged; no Telegram message.")
         return
 
-    caption = format_caption(day_data, heading)
+    caption = format_caption(day_data, heading, is_tomorrow=is_tomorrow)
     card = render_schedule_card(day_data, is_tomorrow=is_tomorrow)
     try:
         if card:
@@ -331,7 +347,7 @@ def main() -> None:
         notify_day(
             today_data,
             STATE_TODAY_HASH,
-            "Оновлено графік на сьогодні",
+            "Оновлення графіку на сьогодні",
             "TODAY",
             is_tomorrow=False,
         )
@@ -340,7 +356,7 @@ def main() -> None:
         notify_day(
             tomorrow_data,
             STATE_TOMORROW_HASH,
-            "Оновлено графік на завтра",
+            "Графік на завтра",
             "TOMORROW",
             is_tomorrow=True,
         )
