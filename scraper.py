@@ -229,4 +229,5 @@ def main() -> None:
     prev_dashboard = {}
     if DASHBOARD_PATH.exists():
         try:
-            prev_dashboard = json.loads(DASHBOARD_PATH.read_text(
+            prev_dashboard = json.loads(DASHBOARD_PATH.read_text(encoding="utf-8"))
+
