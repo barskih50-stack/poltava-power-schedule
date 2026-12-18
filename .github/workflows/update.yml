@@ -44,7 +44,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           files=()
-          for f in schedule.json dashboard.json last_today_hash.txt last_tomorrow_hash.txt; do
+          for f in schedule.json dashboard.json scraper_cache.json last_today_hash.txt last_tomorrow_hash.txt; do
             [ -f "$f" ] && files+=("$f")
           done
           if [ ${#files[@]} -eq 0 ]; then
