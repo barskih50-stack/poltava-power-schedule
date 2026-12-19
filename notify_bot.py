@@ -39,26 +39,26 @@ def load_json(path: Path) -> dict:
         return {}
 
 
-def _normalize_outage_item(item: object) -> str:
-    s = str(item or "").strip()
-    if not s:
-        return ""
-    s = re.sub(r"\s*[–—-]\s*", "-", s)
-    s = re.sub(r"\s+", "", s)
-    return s
+def normalize_outages(outages: object) -> list[str]:
+    if not isinstance(outages, list):
+        return []
+    cleaned: set[str] = set()
+    for item in outages:
+        text = str(item or "").strip()
+        if not text:
+            continue
+        text = re.sub(r"\s*[–—−~-]\s*", "-", text)
+        text = re.sub(r"\s+", "", text)
+        if text:
+            cleaned.add(text)
+    return sorted(cleaned)
 
 
-def compute_hash(payload: dict) -> str:
-    outages_raw = payload.get("outages")
-    outages_list = outages_raw if isinstance(outages_raw, list) else []
-    normalized_outages = sorted(
-        {norm for norm in (_normalize_outage_item(x) for x in outages_list) if norm}
-    )
+def compute_schedule_hash(payload: dict) -> str:
     relevant = {
         "queue": str(payload.get("queue") or "").strip(),
         "schedule_date": str(payload.get("schedule_date") or "").strip(),
-        "status": str(payload.get("status") or "").strip(),
-        "outages": normalized_outages,
+        "outages": normalize_outages(payload.get("outages")),
     }
     raw = json.dumps(relevant, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
@@ -83,8 +83,8 @@ def _parse_hm_to_minutes(value: str, is_end: bool = False) -> int | None:
 
 def parse_outage_intervals(outages: list[str]) -> list[tuple[int, int]]:
     intervals: list[tuple[int, int]] = []
-    for item in outages:
-        parts = re.split(r"\s*[–—-]\s*", str(item).strip())
+    for item in normalize_outages(outages):
+        parts = re.split(r"\s*[–—-]\s*", item)
         if len(parts) != 2:
             continue
         start_m = _parse_hm_to_minutes(parts[0], is_end=False)
@@ -96,7 +96,6 @@ def parse_outage_intervals(outages: list[str]) -> list[tuple[int, int]]:
 
 
 def parse_intervals_to_half_hours(outages: list[str]) -> set[int]:
-    """Повертає множину індексів слотів 0..47 (кожен слот = 30 хв)."""
     blocked_slots: set[int] = set()
     for start_m, end_m in parse_outage_intervals(outages):
         first_slot = start_m // 30
@@ -198,7 +197,6 @@ def draw_split_hour_pill(
     first_off: bool,
     second_off: bool,
 ) -> Image.Image:
-    """Малює 1 плитку години із заокругленими краями та 30-хвилинним поділом."""
     pill = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     pdraw = ImageDraw.Draw(pill)
 
@@ -234,7 +232,7 @@ def render_schedule_card(day_data: dict, is_tomorrow: bool = False) -> bytes | N
     img = Image.new("RGB", (width, height), "#ffffff")
     draw = ImageDraw.Draw(img)
 
-    outages = day_data.get("outages", [])
+    outages = normalize_outages(day_data.get("outages"))
     blocked_slots = parse_intervals_to_half_hours(outages)
     total_minutes = compute_outage_minutes(outages)
     hours_text = format_hours_label(total_minutes)
@@ -389,11 +387,7 @@ def send_telegram_photo(image_bytes: bytes, caption: str) -> None:
 def format_caption(day_data: dict, heading: str, is_tomorrow: bool = False) -> str:
     queue = str(day_data.get("queue", "5.1")).strip() or "5.1"
     sched_date = str(day_data.get("schedule_date", "")).strip()
-    outages = [
-        re.sub(r"\s*[-–—]\s*", " – ", str(x).strip())
-        for x in day_data.get("outages", [])
-        if str(x).strip()
-    ]
+    outages = [item.replace("-", " – ") for item in normalize_outages(day_data.get("outages"))]
 
     if is_tomorrow:
         header = f"{heading} {sched_date}".strip()
@@ -416,15 +410,17 @@ def notify_day(
     label: str,
     is_tomorrow: bool = False,
 ) -> None:
-    outages = day_data.get("outages", [])
+    outages = normalize_outages(day_data.get("outages"))
     if not outages:
-        print(f"{label} not published yet; skipping notification.")
+        print(f"{label}: no outages published; skipping notification.")
         return
 
-    new_hash = compute_hash(day_data)
+    new_hash = compute_schedule_hash(day_data)
     old_hash = state_path.read_text(encoding="utf-8").strip() if state_path.exists() else ""
+    print(f"{label}: old={old_hash[:12] or 'none'} new={new_hash[:12]} outages={outages}")
+
     if new_hash == old_hash:
-        print(f"{label} unchanged; no Telegram message.")
+        print(f"{label}: unchanged; skipping Telegram message.")
         return
 
     caption = format_caption(day_data, heading, is_tomorrow=is_tomorrow)
@@ -435,15 +431,15 @@ def notify_day(
         else:
             send_telegram_message(caption)
         state_path.write_text(new_hash + "\n", encoding="utf-8")
-        print(f"{label} notification sent.")
+        print(f"{label}: notification sent and hash saved.")
     except Exception as exc:
-        print(f"Failed to send {label} photo notification: {exc}")
+        print(f"{label}: failed to send photo notification: {exc}")
         try:
             send_telegram_message(caption)
             state_path.write_text(new_hash + "\n", encoding="utf-8")
-            print(f"{label} fallback text notification sent.")
+            print(f"{label}: fallback text notification sent and hash saved.")
         except Exception as text_exc:
-            print(f"Failed to send {label} fallback notification: {text_exc}")
+            print(f"{label}: failed to send fallback notification: {text_exc}")
 
 
 def main() -> None:
