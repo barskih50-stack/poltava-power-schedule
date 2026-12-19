@@ -86,7 +86,6 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Notify Telegram only on changes or tomorrow schedule
-        if: steps.commit_step.outputs.changed == 'true'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
