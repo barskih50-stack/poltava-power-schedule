@@ -33,17 +33,32 @@ def load_json(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except Exception:
         return {}
 
 
+def _normalize_outage_item(item: object) -> str:
+    s = str(item or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"\s*[–—-]\s*", "-", s)
+    s = re.sub(r"\s+", "", s)
+    return s
+
+
 def compute_hash(payload: dict) -> str:
+    outages_raw = payload.get("outages")
+    outages_list = outages_raw if isinstance(outages_raw, list) else []
+    normalized_outages = sorted(
+        {norm for norm in (_normalize_outage_item(x) for x in outages_list) if norm}
+    )
     relevant = {
-        "queue": payload.get("queue"),
-        "schedule_date": payload.get("schedule_date"),
-        "status": payload.get("status"),
-        "outages": payload.get("outages", []),
+        "queue": str(payload.get("queue") or "").strip(),
+        "schedule_date": str(payload.get("schedule_date") or "").strip(),
+        "status": str(payload.get("status") or "").strip(),
+        "outages": normalized_outages,
     }
     raw = json.dumps(relevant, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
@@ -423,8 +438,12 @@ def notify_day(
         print(f"{label} notification sent.")
     except Exception as exc:
         print(f"Failed to send {label} photo notification: {exc}")
-        send_telegram_message(caption)
-        state_path.write_text(new_hash + "\n", encoding="utf-8")
+        try:
+            send_telegram_message(caption)
+            state_path.write_text(new_hash + "\n", encoding="utf-8")
+            print(f"{label} fallback text notification sent.")
+        except Exception as text_exc:
+            print(f"Failed to send {label} fallback notification: {text_exc}")
 
 
 def main() -> None:
@@ -435,8 +454,15 @@ def main() -> None:
     schedule = load_json(SCHEDULE_PATH)
     dashboard = load_json(DASHBOARD_PATH)
 
-    today_data = schedule.get("today") if isinstance(schedule.get("today"), dict) else dashboard
+    today_data = schedule.get("today") if isinstance(schedule.get("today"), dict) else {}
+    if not today_data and isinstance(dashboard.get("today"), dict):
+        today_data = dashboard.get("today")
+    if not today_data and "outages" in dashboard:
+        today_data = dashboard
+
     tomorrow_data = schedule.get("tomorrow") if isinstance(schedule.get("tomorrow"), dict) else {}
+    if not tomorrow_data and isinstance(dashboard.get("tomorrow"), dict):
+        tomorrow_data = dashboard.get("tomorrow")
 
     if isinstance(today_data, dict) and today_data:
         notify_day(
