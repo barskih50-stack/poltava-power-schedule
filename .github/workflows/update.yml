@@ -36,8 +36,14 @@ jobs:
           EXTRA_SCHEDULE_URLS: ${{ secrets.EXTRA_SCHEDULE_URLS }}
         run: python scraper.py
 
+      - name: Notify Telegram only on changes or tomorrow schedule
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python notify_bot.py
+
       - name: Commit and push changes
-        id: commit_step
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -49,14 +55,12 @@ jobs:
 
           if [ ${#files[@]} -eq 0 ]; then
             echo "No state files to commit"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           git add "${files[@]}"
           if git diff --cached --quiet; then
             echo "No changes to commit"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -82,12 +86,3 @@ jobs:
             echo "Failed to push after retries"
             exit 1
           fi
-
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Notify Telegram only on changes or tomorrow schedule
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-        run: python notify_bot.py
