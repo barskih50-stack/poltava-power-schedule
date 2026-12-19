@@ -5,6 +5,10 @@ on:
     - cron: "*/30 * * * *"
   workflow_dispatch:
 
+concurrency:
+  group: poltava-power-schedule-main
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -32,29 +36,59 @@ jobs:
           EXTRA_SCHEDULE_URLS: ${{ secrets.EXTRA_SCHEDULE_URLS }}
         run: python scraper.py
 
+      - name: Commit and push changes
+        id: commit_step
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          files=()
+          for f in schedule.json dashboard.json scraper_cache.json last_today_hash.txt last_tomorrow_hash.txt; do
+            [ -f "$f" ] && files+=("$f")
+          done
+
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No state files to commit"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git add "${files[@]}"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git commit -m "Оновлення графіка"
+
+          pushed=false
+          for i in 1 2 3 4; do
+            if git push; then
+              pushed=true
+              break
+            fi
+            echo "Push rejected, rebasing on origin/main (attempt $i)..."
+            git fetch origin main
+            git rebase --autostash origin/main || {
+              git rebase --abort || true
+              git checkout --theirs -- "${files[@]}" 2>/dev/null || true
+              git add "${files[@]}"
+              git rebase --continue || exit 1
+            }
+          done
+
+          if [ "$pushed" != "true" ]; then
+            echo "Failed to push after retries"
+            exit 1
+          fi
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
       - name: Notify Telegram only on changes or tomorrow schedule
+        if: steps.commit_step.outputs.changed == 'true'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: python notify_bot.py
-
-      - name: Commit changes
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          files=()
-          for f in schedule.json dashboard.json scraper_cache.json last_today_hash.txt last_tomorrow_hash.txt; do
-            [ -f "$f" ] && files+=("$f")
-          done
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No state files to commit"
-            exit 0
-          fi
-          git add "${files[@]}"
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-          git commit -m "Оновлення графіка"
-          git push
