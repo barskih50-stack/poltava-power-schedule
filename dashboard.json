@@ -1,13 +1,15 @@
 {
   "queue": "5.1",
-  "schedule_date": "20.12.2026",
+  "schedule_date": "21.12.2026",
   "status": "live",
   "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
   "outages": [
-    "18:00-19:00"
+    "07:00-10:00",
+    "13:00-16:30",
+    "19:00-21:30"
   ],
-  "outage_minutes": 60,
-  "outage_hours": 1.0,
+  "outage_minutes": 540,
+  "outage_hours": 9.0,
   "slots": [
     {
       "index": 0,
@@ -97,37 +99,37 @@
       "index": 14,
       "start": "07:00",
       "end": "07:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 15,
       "start": "07:30",
       "end": "08:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 16,
       "start": "08:00",
       "end": "08:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 17,
       "start": "08:30",
       "end": "09:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 18,
       "start": "09:00",
       "end": "09:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 19,
       "start": "09:30",
       "end": "10:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 20,
@@ -169,43 +171,43 @@
       "index": 26,
       "start": "13:00",
       "end": "13:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 27,
       "start": "13:30",
       "end": "14:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 28,
       "start": "14:00",
       "end": "14:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 29,
       "start": "14:30",
       "end": "15:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 30,
       "start": "15:00",
       "end": "15:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 31,
       "start": "15:30",
       "end": "16:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 32,
       "start": "16:00",
       "end": "16:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 33,
@@ -229,43 +231,43 @@
       "index": 36,
       "start": "18:00",
       "end": "18:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 37,
       "start": "18:30",
       "end": "19:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 38,
       "start": "19:00",
       "end": "19:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 39,
       "start": "19:30",
       "end": "20:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 40,
       "start": "20:00",
       "end": "20:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 41,
       "start": "20:30",
       "end": "21:00",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 42,
       "start": "21:00",
       "end": "21:30",
-      "status": "on"
+      "status": "off"
     },
     {
       "index": 43,
@@ -298,5 +300,5 @@
       "status": "on"
     }
   ],
-  "updated_at": "2026-12-20T23:35:12+02:00"
+  "updated_at": "2026-12-21T00:33:24+02:00"
 }
