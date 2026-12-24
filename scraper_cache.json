@@ -300,17 +300,18 @@
         "status": "on"
       }
     ],
-    "updated_at": "2026-12-24T20:31:11+02:00"
+    "updated_at": "2026-12-24T21:36:39+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
-    "schedule_date": "24.12.2026",
+    "schedule_date": "25.12.2026",
     "status": "live",
     "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
     "outages": [
-      "10:00-12:00",
-      "16:00-18:30",
-      "22:00-23:30"
+      "05:00-05:30",
+      "11:00-13:00",
+      "17:00-19:30",
+      "23:00-24:00"
     ],
     "outage_minutes": 360,
     "outage_hours": 6.0,
@@ -379,7 +380,7 @@
         "index": 10,
         "start": "05:00",
         "end": "05:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 11,
@@ -439,13 +440,13 @@
         "index": 20,
         "start": "10:00",
         "end": "10:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 21,
         "start": "10:30",
         "end": "11:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 22,
@@ -463,13 +464,13 @@
         "index": 24,
         "start": "12:00",
         "end": "12:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 25,
         "start": "12:30",
         "end": "13:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 26,
@@ -511,13 +512,13 @@
         "index": 32,
         "start": "16:00",
         "end": "16:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 33,
         "start": "16:30",
         "end": "17:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 34,
@@ -541,13 +542,13 @@
         "index": 37,
         "start": "18:30",
         "end": "19:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 38,
         "start": "19:00",
         "end": "19:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 39,
@@ -583,13 +584,13 @@
         "index": 44,
         "start": "22:00",
         "end": "22:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 45,
         "start": "22:30",
         "end": "23:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 46,
@@ -601,9 +602,9 @@
         "index": 47,
         "start": "23:30",
         "end": "24:00",
-        "status": "on"
+        "status": "off"
       }
     ],
-    "updated_at": "2026-12-23T23:11:40+02:00"
+    "updated_at": "2026-12-24T21:36:39+02:00"
   }
 }
