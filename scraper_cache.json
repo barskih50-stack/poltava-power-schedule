@@ -5,12 +5,10 @@
     "status": "live",
     "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
     "outages": [
-      "11:00-12:00",
-      "17:00-18:00",
-      "23:00-24:00"
+      "11:00-12:00"
     ],
-    "outage_minutes": 180,
-    "outage_hours": 3.0,
+    "outage_minutes": 60,
+    "outage_hours": 1.0,
     "slots": [
       {
         "index": 0,
@@ -220,13 +218,13 @@
         "index": 34,
         "start": "17:00",
         "end": "17:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 35,
         "start": "17:30",
         "end": "18:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 36,
@@ -292,16 +290,16 @@
         "index": 46,
         "start": "23:00",
         "end": "23:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 47,
         "start": "23:30",
         "end": "24:00",
-        "status": "off"
+        "status": "on"
       }
     ],
-    "updated_at": "2026-12-25T15:45:11+02:00"
+    "updated_at": "2026-12-25T16:26:29+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
