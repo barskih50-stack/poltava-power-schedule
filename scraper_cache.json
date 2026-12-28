@@ -301,20 +301,21 @@
         "status": "on"
       }
     ],
-    "updated_at": "2026-12-28T20:37:20+02:00"
+    "updated_at": "2026-12-28T20:44:08+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
-    "schedule_date": "28.12.2026",
+    "schedule_date": "29.12.2026",
     "status": "live",
     "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
     "outages": [
-      "08:00-09:30",
-      "14:00-15:30",
-      "20:00-21:30"
+      "03:00-04:00",
+      "09:00-12:00",
+      "15:00-18:00",
+      "21:00-23:00"
     ],
-    "outage_minutes": 270,
-    "outage_hours": 4.5,
+    "outage_minutes": 540,
+    "outage_hours": 9.0,
     "slots": [
       {
         "index": 0,
@@ -356,13 +357,13 @@
         "index": 6,
         "start": "03:00",
         "end": "03:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 7,
         "start": "03:30",
         "end": "04:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 8,
@@ -416,13 +417,13 @@
         "index": 16,
         "start": "08:00",
         "end": "08:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 17,
         "start": "08:30",
         "end": "09:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 18,
@@ -434,31 +435,31 @@
         "index": 19,
         "start": "09:30",
         "end": "10:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 20,
         "start": "10:00",
         "end": "10:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 21,
         "start": "10:30",
         "end": "11:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 22,
         "start": "11:00",
         "end": "11:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 23,
         "start": "11:30",
         "end": "12:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 24,
@@ -488,13 +489,13 @@
         "index": 28,
         "start": "14:00",
         "end": "14:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 29,
         "start": "14:30",
         "end": "15:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 30,
@@ -506,31 +507,31 @@
         "index": 31,
         "start": "15:30",
         "end": "16:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 32,
         "start": "16:00",
         "end": "16:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 33,
         "start": "16:30",
         "end": "17:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 34,
         "start": "17:00",
         "end": "17:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 35,
         "start": "17:30",
         "end": "18:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 36,
@@ -560,13 +561,13 @@
         "index": 40,
         "start": "20:00",
         "end": "20:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 41,
         "start": "20:30",
         "end": "21:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 42,
@@ -578,19 +579,19 @@
         "index": 43,
         "start": "21:30",
         "end": "22:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 44,
         "start": "22:00",
         "end": "22:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 45,
         "start": "22:30",
         "end": "23:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 46,
@@ -605,6 +606,6 @@
         "status": "on"
       }
     ],
-    "updated_at": "2026-12-27T23:30:59+02:00"
+    "updated_at": "2026-12-28T20:44:08+02:00"
   }
 }
