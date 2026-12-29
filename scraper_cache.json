@@ -7,10 +7,10 @@
     "outages": [
       "09:00-12:00",
       "15:00-18:00",
-      "21:00-23:00"
+      "21:00-22:00"
     ],
-    "outage_minutes": 480,
-    "outage_hours": 8.0,
+    "outage_minutes": 420,
+    "outage_hours": 7.0,
     "slots": [
       {
         "index": 0,
@@ -280,13 +280,13 @@
         "index": 44,
         "start": "22:00",
         "end": "22:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 45,
         "start": "22:30",
         "end": "23:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 46,
@@ -301,7 +301,7 @@
         "status": "on"
       }
     ],
-    "updated_at": "2026-12-29T20:52:00+02:00"
+    "updated_at": "2026-12-29T20:54:00+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
