@@ -5,13 +5,13 @@
   "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
   "outages": [
     "00:00-02:00",
-    "05:00-09:00",
-    "11:00-15:00",
-    "17:00-21:00",
+    "05:00-07:00",
+    "11:00-13:00",
+    "17:00-19:00",
     "23:00-24:00"
   ],
-  "outage_minutes": 900,
-  "outage_hours": 15.0,
+  "outage_minutes": 540,
+  "outage_hours": 9.0,
   "slots": [
     {
       "index": 0,
@@ -101,25 +101,25 @@
       "index": 14,
       "start": "07:00",
       "end": "07:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 15,
       "start": "07:30",
       "end": "08:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 16,
       "start": "08:00",
       "end": "08:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 17,
       "start": "08:30",
       "end": "09:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 18,
@@ -173,25 +173,25 @@
       "index": 26,
       "start": "13:00",
       "end": "13:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 27,
       "start": "13:30",
       "end": "14:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 28,
       "start": "14:00",
       "end": "14:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 29,
       "start": "14:30",
       "end": "15:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 30,
@@ -245,25 +245,25 @@
       "index": 38,
       "start": "19:00",
       "end": "19:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 39,
       "start": "19:30",
       "end": "20:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 40,
       "start": "20:00",
       "end": "20:30",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 41,
       "start": "20:30",
       "end": "21:00",
-      "status": "off"
+      "status": "on"
     },
     {
       "index": 42,
@@ -302,5 +302,5 @@
       "status": "off"
     }
   ],
-  "updated_at": "2026-12-31T02:52:26+02:00"
+  "updated_at": "2026-12-31T03:50:26+02:00"
 }
