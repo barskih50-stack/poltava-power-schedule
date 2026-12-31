@@ -1,15 +1,13 @@
 {
   "today": {
     "queue": "5.1",
-    "schedule_date": "31.12.2026",
+    "schedule_date": "01.01.2027",
     "status": "live",
     "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
     "outages": [
-      "00:00-02:00",
-      "05:00-07:00",
-      "11:00-13:00",
-      "17:00-20:00",
-      "23:00-24:00"
+      "06:00-09:00",
+      "12:00-15:30",
+      "18:00-21:30"
     ],
     "outage_minutes": 600,
     "outage_hours": 10.0,
@@ -18,25 +16,25 @@
         "index": 0,
         "start": "00:00",
         "end": "00:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 1,
         "start": "00:30",
         "end": "01:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 2,
         "start": "01:00",
         "end": "01:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 3,
         "start": "01:30",
         "end": "02:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 4,
@@ -78,13 +76,13 @@
         "index": 10,
         "start": "05:00",
         "end": "05:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 11,
         "start": "05:30",
         "end": "06:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 12,
@@ -102,25 +100,25 @@
         "index": 14,
         "start": "07:00",
         "end": "07:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 15,
         "start": "07:30",
         "end": "08:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 16,
         "start": "08:00",
         "end": "08:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 17,
         "start": "08:30",
         "end": "09:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 18,
@@ -150,13 +148,13 @@
         "index": 22,
         "start": "11:00",
         "end": "11:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 23,
         "start": "11:30",
         "end": "12:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 24,
@@ -174,31 +172,31 @@
         "index": 26,
         "start": "13:00",
         "end": "13:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 27,
         "start": "13:30",
         "end": "14:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 28,
         "start": "14:00",
         "end": "14:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 29,
         "start": "14:30",
         "end": "15:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 30,
         "start": "15:00",
         "end": "15:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 31,
@@ -222,13 +220,13 @@
         "index": 34,
         "start": "17:00",
         "end": "17:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 35,
         "start": "17:30",
         "end": "18:00",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 36,
@@ -258,19 +256,19 @@
         "index": 40,
         "start": "20:00",
         "end": "20:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 41,
         "start": "20:30",
         "end": "21:00",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 42,
         "start": "21:00",
         "end": "21:30",
-        "status": "on"
+        "status": "off"
       },
       {
         "index": 43,
@@ -294,16 +292,16 @@
         "index": 46,
         "start": "23:00",
         "end": "23:30",
-        "status": "off"
+        "status": "on"
       },
       {
         "index": 47,
         "start": "23:30",
         "end": "24:00",
-        "status": "off"
+        "status": "on"
       }
     ],
-    "updated_at": "2026-12-31T23:49:13+02:00"
+    "updated_at": "2027-01-01T00:00:25+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
