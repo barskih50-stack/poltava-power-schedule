@@ -303,13 +303,13 @@
         "status": "off"
       }
     ],
-    "updated_at": "2026-12-31T18:48:10+02:00"
+    "updated_at": "2026-12-31T18:48:55+02:00"
   },
   "tomorrow": {
     "queue": "5.1",
     "schedule_date": "01.01.2027",
-    "status": "live",
-    "source": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/poltava.json",
+    "status": "cache",
+    "source": "cache",
     "outages": [
       "00:00-01:00",
       "06:00-09:00",
@@ -608,6 +608,6 @@
         "status": "on"
       }
     ],
-    "updated_at": "2026-12-31T18:48:10+02:00"
+    "updated_at": "2026-12-31T18:48:55+02:00"
   }
 }
